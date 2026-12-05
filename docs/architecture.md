@@ -12,9 +12,14 @@
 - `useLearningPathNavigator`: path generation/traversal. Fetches a path from `BASE_URL/paths/{start}/{target}`, tracks path tree/current node/done links & nodes, and exposes handlers for moving forward and logging landings.
 - Render layer: `Search.tsx` remains thin, wiring the two hooks into UI (cards, buttons, list) and passing state to `SearchPageChart`.
 - Flow (high level): user types → confirms search → selects a result → `useSearchPageState` sends `selectedResultId` to `useLearningPathNavigator` → path is fetched and stored → `Search.tsx` renders path list + passes highlighting to the chart.
+- Content ingestion: `SearchInput` collects the URL and passes it through `BottomSheet` to `Search.tsx`, which owns the API request. When both prerequisite and objective string lists are non-empty, `Search.tsx` navigates to `/edit` with the `AnalyzeResponse` in router state; request errors propagate back to the dialog for display. `Edit.tsx` reads the route state and redirects to Search when it is missing or invalid.
+- The edit page owns an in-memory analyzed tree. Clicking a skill opens `EditSkillDialog`, which permits renaming new skills and appending assessment URLs; existing graph IDs and links remain stable. Submit builds a standalone Cypher proposal in `transformSubmissionToCypher.ts` and sends it to the Perk API for email delivery and manual administrator review; it does not execute the query.
 
 ## Graph visualization
 
+- `src/graph/createSigmaGraph.ts`: shared conversion from the Web Brain tree shape to a directed Graphology graph, with per-view node and edge attributes.
+- `src/pages/edit/createEditSigmaGraph.ts`: converts analyzed URL trees to Graphology and places prerequisites, the URL, and objectives in separate lanes.
+- `src/pages/search/sigma/createSigmaGraph.ts`: applies search-specific progress styling and deterministic embedding-based positions through the shared graph converter.
 - `D3Chart.tsx`: owns the force simulation, zoom/drag, and renders SVG markers. Styling/highlight helpers live in `graph-styles.ts` to keep D3Chart lean.
 - Highlighting rules: path nodes/links stay fully opaque; off-path are dimmed; done nodes/links use the DONE palette; selection toggles active fills.
 - `src/pages/search/sigma/sigma-force-layout.ts`: projects Sigma node positions from embeddings with a deterministic UMAP path and throws if embeddings are missing.

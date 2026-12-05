@@ -411,6 +411,19 @@ const chatbotHandlers = (baseUrl: string) => [
 ];
 
 export const handlers = [
+  http.post(`${BASE_URL}/ingest/analyze`, async ({ request }) => {
+    const body = (await request.json()) as {
+      url: string;
+    };
+
+    return HttpResponse.json({
+      url: body.url,
+      title: "Mock page title",
+      content: "Mock page content",
+      prerequisites: [],
+      objectives: [],
+    });
+  }),
   http.get(`${BASE_URL}/tree`, () => {
     return HttpResponse.json(mockTreeData);
   }),
