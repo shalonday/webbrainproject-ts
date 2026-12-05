@@ -74,6 +74,15 @@ export class PerkAPIClient {
       throw error;
     }
   }
+
+  /**
+   * Sends a reviewed Cypher proposal for administrator review.
+   *
+   * @param query - Standalone Cypher query.
+   */
+  async submitIngestion(query: string): Promise<void> {
+    await this.client.post("/ingest/submit", { query });
+  }
 }
 
 /**

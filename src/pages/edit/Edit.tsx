@@ -1,11 +1,14 @@
-import { Box, Button, Typography } from "@mui/material";
+import { Alert, Box, Button, Typography } from "@mui/material";
+import axios from "axios";
 import { type ReactNode, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
+import { createPerkAPIClient } from "../../api/perkClient";
 import type { AnalyzedSkill, AnalyzeResponse, WBNode } from "../../types/types";
 import { createAnalyzeResponseTree } from "./createAnalyzeResponseTree";
 import EditSigmaGraph from "./EditSigmaGraph";
 import EditSkillDialog from "./EditSkillDialog";
+import { transformSubmissionToCypher } from "./transformSubmissionToCypher";
 
 /**
  * Checks whether a value has the shape of an analyzed skill.
@@ -107,8 +110,33 @@ function EditContent({
     createAnalyzeResponseTree(analyzeResponse),
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
   const selectedNode = tree.nodes.find((node) => node.uuid === selectedNodeId);
   const isNewSkill = selectedNode?.uuid.startsWith("candidate-skill:") ?? false;
+
+  /** Sends the reviewed graph to the administrator. */
+  async function handleSubmit() {
+    if (isSubmitting || submitted) return;
+    setIsSubmitting(true);
+    setSubmitError("");
+    try {
+      const query = transformSubmissionToCypher(tree);
+      await createPerkAPIClient().submitIngestion(query);
+      setSubmitted(true);
+    } catch (error) {
+      setSubmitError(
+        (axios.isAxiosError<{ error?: string }>(error) &&
+          error.response?.data?.error) ||
+          (error instanceof Error
+            ? error.message
+            : "Unable to submit the graph. Please try again."),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   /**
    * Updates the selected node without changing its ID or links.
@@ -155,7 +183,12 @@ function EditContent({
         }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <EditSigmaGraph onSkillClick={setSelectedNodeId} tree={tree} />
+          <EditSigmaGraph
+            onSkillClick={(nodeId) => {
+              if (!isSubmitting && !submitted) setSelectedNodeId(nodeId);
+            }}
+            tree={tree}
+          />
         </Box>
         <Box
           aria-labelledby="analyzed-content-title"
@@ -195,6 +228,10 @@ function EditContent({
           onSave={saveSkill}
         />
       )}
+      {submitError && <Alert severity="error">{submitError}</Alert>}
+      {submitted && (
+        <Alert severity="success">Submission sent for administrator review.</Alert>
+      )}
       <Box
         component="footer"
         sx={{
@@ -207,7 +244,9 @@ function EditContent({
         }}
       >
         <Button variant="outlined">Cancel</Button>
-        <Button variant="contained">Submit</Button>
+        <Button disabled={isSubmitting || submitted} onClick={handleSubmit} variant="contained">
+          {isSubmitting ? "Submitting..." : "Submit"}
+        </Button>
       </Box>
     </Box>
   );

@@ -1,8 +1,11 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { BASE_URL } from "../../common-constants";
+import { server } from "../../test/setup";
 import type { AnalyzeResponse } from "../../types/types";
 import Edit from "./Edit";
 
@@ -85,6 +88,44 @@ describe("Edit skill interactions", () => {
       "Renamed skill",
     );
     expect(screen.getByText("https://example.com/new")).toBeInTheDocument();
+  });
+
+  describe("Edit submission", () => {
+    it("sends the edited graph and prevents repeat submissions after success", async () => {
+      const user = userEvent.setup();
+      let query = "";
+      server.use(
+        http.post(`${BASE_URL}/ingest/submit`, async ({ request }) => {
+          const body = (await request.json()) as { query: string };
+          query = body.query;
+          return HttpResponse.json({ message: "sent" });
+        }),
+      );
+      renderEdit();
+      clickNode("candidate-skill:New%20skill");
+      const name = screen.getByRole("textbox", { name: "Skill name" });
+      await user.clear(name);
+      await user.type(name, "Reviewed skill");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await user.click(screen.getByRole("button", { name: "Submit" }));
+
+      expect(await screen.findByText("Submission sent for administrator review.")).toBeInTheDocument();
+      expect(query).toContain('ON CREATE SET skill1.name = "Reviewed skill"');
+      expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    });
+
+    it("shows delivery errors and permits retry", async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.post(`${BASE_URL}/ingest/submit`, () =>
+          HttpResponse.json({ error: "Email unavailable." }, { status: 503 }),
+        ),
+      );
+      renderEdit();
+      await user.click(screen.getByRole("button", { name: "Submit" }));
+      expect(await screen.findByText("Email unavailable.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled();
+    });
   });
 
   it("locks existing names and appends without removing existing URLs", async () => {
