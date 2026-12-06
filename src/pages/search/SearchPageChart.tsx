@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 
 import type { SearchPageChartProps } from "./graph-renderer-types";
 import GraphRenderer from "./GraphRenderer";
@@ -40,16 +40,17 @@ function SearchPageChart({
   );
 
   // Prioritize path nodes over search highlights
-  const pathNodeIds = pathTree?.nodes?.map((node) => node.uuid) || [];
-  const allSelectedNodeIds =
-    pathNodeIds.length > 0
+  const allSelectedNodeIds = useMemo(() => {
+    const pathNodeIds = pathTree?.nodes?.map((node) => node.uuid) || [];
+    return pathNodeIds.length > 0
       ? pathNodeIds
       : [...new Set([...selectedNodeIds, ...highlightedNodeIds])];
+  }, [highlightedNodeIds, pathTree, selectedNodeIds]);
 
   /**
    * Handles node click events to toggle node selection.
    */
-  const handleNodeClick = (nodeId: string) => {
+  const handleNodeClick = useCallback((nodeId: string) => {
     setSelectedNodeIds((prevSelected) => {
       if (prevSelected.includes(nodeId)) {
         // Deselect if already selected
@@ -59,7 +60,7 @@ function SearchPageChart({
         return [...prevSelected, nodeId];
       }
     });
-  };
+  }, []);
 
   return (
     <>
@@ -81,4 +82,4 @@ function SearchPageChart({
   );
 }
 
-export default SearchPageChart;
+export default memo(SearchPageChart);

@@ -5,6 +5,7 @@ import {
   ListItemText,
   Typography,
 } from "@mui/material";
+import { memo } from "react";
 
 import type { WBNode } from "../../../types/types";
 
@@ -26,7 +27,7 @@ interface PathListProps {
  * @param props.onPathNodeClick - Callback when a path node is clicked.
  * @returns The rendered path list.
  */
-export function PathList({
+function PathListComponent({
   pathNodes,
   currentNodeId,
   doneNodeIds,
@@ -85,3 +86,5 @@ export function PathList({
     </>
   );
 }
+
+export const PathList = memo(PathListComponent);

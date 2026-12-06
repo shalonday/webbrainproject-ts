@@ -6,10 +6,14 @@ import { ACTIVE_MODULE_FILL, ACTIVE_SKILL_FILL } from "../../common-constants";
 import {
   assertGraphIsRendered,
   getGraphNodeSnapshots,
+  getSearchInput,
   performSearch,
   renderSearchPage,
   waitForGraphToLoad,
 } from "./searchTestUtils";
+
+const sigmaInstances = (globalThis as { __sigmaMockInstances?: unknown[] })
+  .__sigmaMockInstances ?? [];
 
 /**
  * Tests for graph visualization behavior.
@@ -20,6 +24,17 @@ describe("Search Page Graph Display", () => {
     await waitForGraphToLoad();
 
     assertGraphIsRendered();
+  });
+
+  it("does not recreate the graph renderer when typing in the search field", async () => {
+    renderSearchPage();
+    await waitForGraphToLoad();
+
+    const rendererCount = sigmaInstances.length;
+    const user = userEvent.setup();
+    await user.type(getSearchInput(), "a");
+
+    expect(sigmaInstances).toHaveLength(rendererCount);
   });
 
   it(
