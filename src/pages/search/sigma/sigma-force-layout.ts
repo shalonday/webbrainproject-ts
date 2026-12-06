@@ -1,13 +1,16 @@
-import { UMAP } from "umap-js";
+import * as d3 from "d3";
 
-interface ForceLayoutNode {
+import type { Link } from "../../../types/types";
+
+interface ForceLayoutNode extends d3.SimulationNodeDatum {
   name?: string;
   uuid: string;
   type?: string;
   embedding?: number[];
 }
 
-const POSITION_SPREAD_FACTOR = 3000;
+const SIMULATION_TICKS = 300;
+const LINK_DISTANCE = 20;
 
 /**
  * Creates a deterministic pseudo-random number generator from a numeric seed.
@@ -28,28 +31,23 @@ function createSeededRandom(seed: number): () => number {
 }
 
 /**
- * Computes a stable hash for a set of nodes and their embeddings.
+ * Computes a stable hash for node and link IDs used by the layout.
  *
- * @param nodes - The nodes to include in the layout seed.
+ * @param nodes - Nodes to include in the layout seed.
+ * @param links - Links to include in the layout seed.
  * @returns A 32-bit unsigned hash suitable for seeding deterministic layout output.
  */
-function hashLayoutSeed(nodes: ForceLayoutNode[]): number {
+function hashLayoutSeed(nodes: ForceLayoutNode[], links: Link[]): number {
   let hash = 2166136261;
+  const values = [
+    ...nodes.map((node) => node.uuid),
+    ...links.flatMap((link) => [link.uuid, link.source, link.target]),
+  ];
 
-  for (const node of nodes) {
-    for (let index = 0; index < node.uuid.length; index += 1) {
-      hash ^= node.uuid.charCodeAt(index);
+  for (const value of values) {
+    for (let index = 0; index < value.length; index += 1) {
+      hash ^= value.charCodeAt(index);
       hash = Math.imul(hash, 16777619);
-    }
-
-    for (const value of node.embedding ?? []) {
-      const normalized = Number.isFinite(value) ? value : 0;
-      const text = normalized.toFixed(6);
-
-      for (let index = 0; index < text.length; index += 1) {
-        hash ^= text.charCodeAt(index);
-        hash = Math.imul(hash, 16777619);
-      }
     }
   }
 
@@ -57,127 +55,59 @@ function hashLayoutSeed(nodes: ForceLayoutNode[]): number {
 }
 
 /**
- * Checks whether every node has a finite embedding vector that can be projected.
+ * Builds stable 2D positions for the Sigma graph using D3's force algorithm.
  *
- * @param nodes - The nodes to validate.
- * @returns True when all nodes contain at least one finite embedding value.
- */
-function hasUsableEmbeddings(nodes: ForceLayoutNode[]): boolean {
-  return (
-    nodes.length > 0 &&
-    nodes.every(
-      (node) =>
-        Array.isArray(node.embedding) &&
-        node.embedding.length > 0 &&
-        node.embedding.every((value) => Number.isFinite(value)),
-    )
-  );
-}
-
-/**
- * Projects node embeddings into 2D Sigma positions using deterministic UMAP.
+ * The simulation uses the same link, charge, and centering forces as the D3
+ * chart, with a shorter link distance. It runs a fixed number of ticks so Sigma
+ * receives static coordinates in the simulation's native units.
  *
- * @param nodes - The nodes whose embeddings will be projected.
- * @returns A map from node UUIDs to normalized 2D coordinates.
- */
-function projectEmbeddingsWithUmap(
-  nodes: ForceLayoutNode[],
-): Record<string, { x: number; y: number }> {
-  // These branches provide deterministic, trivial layouts that avoid running a full force algorithm for tiny graphs (1 or 2 nodes)
-  // and guarantee visually sensible starting positions.
-  if (nodes.length === 1) {
-    return {
-      [nodes[0].uuid]: scalePosition({ x: 0, y: 0 }),
-    };
-  }
-
-  if (nodes.length === 2) {
-    return {
-      [nodes[0].uuid]: scalePosition({ x: -45, y: 0 }),
-      [nodes[1].uuid]: scalePosition({ x: 45, y: 0 }),
-    };
-  }
-
-  const embeddings = nodes.map((node) => node.embedding ?? []);
-  const umap = new UMAP({
-    nComponents: 2,
-    nEpochs: Math.max(50, Math.min(200, nodes.length * 8)),
-    nNeighbors: Math.max(2, Math.min(15, nodes.length - 1)),
-    random: createSeededRandom(hashLayoutSeed(nodes)),
-  });
-  const projected = umap.fit(embeddings) as number[][];
-
-  if (!Array.isArray(projected) || projected.length !== nodes.length) {
-    throw new Error("UMAP projection did not return one position per node");
-  }
-
-  const centroid = projected.reduce(
-    (accumulator, position) => {
-      const [x = 0, y = 0] = position ?? [];
-
-      return {
-        x: accumulator.x + x,
-        y: accumulator.y + y,
-      };
-    },
-    { x: 0, y: 0 },
-  );
-  const centeredCentroid = {
-    x: centroid.x / nodes.length,
-    y: centroid.y / nodes.length,
-  };
-
-  const output: Record<string, { x: number; y: number }> = {};
-
-  for (const [index, node] of nodes.entries()) {
-    const [x = 0, y = 0] = projected[index] ?? [];
-    const centeredX = x - centeredCentroid.x;
-    const centeredY = y - centeredCentroid.y;
-    const length = Math.hypot(centeredX, centeredY);
-    const maxLength = 110;
-    const scale = length > maxLength && length > 0 ? maxLength / length : 1;
-
-    output[node.uuid] = scalePosition({
-      x: centeredX * scale,
-      y: centeredY * scale,
-    });
-  }
-
-  return output;
-}
-
-/**
- * Applies a global spread factor to a Sigma layout position.
- *
- * @param position - The centered layout position to scale outward.
- * @returns The scaled position with a larger node-to-node spacing.
- */
-function scalePosition(position: { x: number; y: number }): {
-  x: number;
-  y: number;
-} {
-  return {
-    x: Number((position.x * POSITION_SPREAD_FACTOR).toFixed(3)),
-    y: Number((position.y * POSITION_SPREAD_FACTOR).toFixed(3)),
-  };
-}
-
-/**
- * Build stable 2D positions for the Sigma graph.
- *
- * Requires embeddings on every node and projects them with deterministic UMAP.
- * Throws if the graph data is incomplete so missing embeddings are surfaced early.
+ * @param nodes - The nodes to position.
+ * @param links - Relationships that pull connected nodes together.
+ * @returns A map from node UUIDs to Sigma-compatible 2D coordinates.
  */
 export function buildDeterministicForceLayoutPositions(
   nodes: ForceLayoutNode[],
+  links: Link[],
 ): Record<string, { x: number; y: number }> {
   if (nodes.length === 0) {
     return {};
   }
 
-  if (!hasUsableEmbeddings(nodes)) {
-    throw new Error("Sigma layout requires embeddings on every node");
+  const nodeIds = new Set(nodes.map((node) => node.uuid));
+  const validLinks = links.filter(
+    (link) => nodeIds.has(link.source) && nodeIds.has(link.target),
+  );
+  const simulatedNodes: ForceLayoutNode[] = nodes.map((node) => ({ ...node }));
+  const simulatedLinks: d3.SimulationLinkDatum<ForceLayoutNode>[] =
+    validLinks.map(({ source, target }) => ({ source, target }));
+
+  const simulation = d3
+    .forceSimulation<ForceLayoutNode>(simulatedNodes)
+    .randomSource(createSeededRandom(hashLayoutSeed(nodes, validLinks)))
+    .force(
+      "link",
+      d3
+        .forceLink<ForceLayoutNode, d3.SimulationLinkDatum<ForceLayoutNode>>( // Adds a spring-like force for each relationship
+          simulatedLinks,
+        )
+        .id((node) => node.uuid) //tells D3 how to match a link endpoint UUID to a node.
+        .distance(LINK_DISTANCE), //sets the link’s target length; it’s not a guaranteed maximum or exact final distance.
+    )
+    .force("charge", d3.forceManyBody().strength(-30)) // Adds repulsion between nodes. The negative strength helps keep them from collapsing onto one point
+    .force("x", d3.forceX(0))
+    .force("y", d3.forceY(0)) // Pulls nodes toward the origin (0, 0), keeping the overall layout centered.
+    .stop(); // alongside simulation.tick, stops D3’s normal timer-driven animation and advances the simulation a fixed number of steps synchronously. That way, the function can return completed positions immediately.
+
+  simulation.tick(SIMULATION_TICKS);
+
+  const positions: Record<string, { x: number; y: number }> = {};
+
+  for (const node of simulatedNodes) {
+    positions[node.uuid] = {
+      x: Number((node.x ?? 0).toFixed(3)),
+      y: Number((node.y ?? 0).toFixed(3)),
+    };
   }
 
-  return projectEmbeddingsWithUmap(nodes);
+  return positions;
 }

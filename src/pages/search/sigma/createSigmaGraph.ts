@@ -52,7 +52,10 @@ export function createSearchSigmaGraph(
   const sortedLinks = [...tree.links].sort((a, b) =>
     a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0,
   );
-  const layoutPositions = buildDeterministicForceLayoutPositions(sortedNodes);
+  const layoutPositions = buildDeterministicForceLayoutPositions(
+    sortedNodes,
+    sortedLinks,
+  );
 
   return createGraphologySigmaGraph({
     /** @param link - The relationship to style for the search graph. */

@@ -36,42 +36,32 @@ const PATH_TREE: Tree = {
   nodes: [SKILL_NODE, URL_NODE],
 };
 
-const MAX_CENTER_DISTANCE = 1000;
-const MAX_LINKED_DISTANCE = 5000;
-
 describe("sigma-attributes", () => {
-  it("projects embeddings into deterministic 2D positions", () => {
-    const positions = buildDeterministicForceLayoutPositions([
-      { embedding: [1, 0, 0], name: "A", type: "skill", uuid: "a" },
-      { embedding: [0, 1, 0], name: "B", type: "skill", uuid: "b" },
-      { embedding: [0, 0, 1], name: "C", type: "url", uuid: "c" },
-    ]);
-
-    const centerDistance = Math.hypot(positions.a.x, positions.a.y);
+  it("uses link forces for deterministic node positions", () => {
+    const nodes = [
+      { name: "A", type: "skill", uuid: "a" },
+      { name: "B", type: "skill", uuid: "b" },
+    ];
+    const links = [{ source: "a", target: "b", uuid: "ab" }];
+    const positions = buildDeterministicForceLayoutPositions(nodes, links);
     const linkedDistance = Math.hypot(
       positions.a.x - positions.b.x,
       positions.a.y - positions.b.y,
     );
 
     expect(positions).toStrictEqual(
-      buildDeterministicForceLayoutPositions([
-        { embedding: [1, 0, 0], name: "A", type: "skill", uuid: "a" },
-        { embedding: [0, 1, 0], name: "B", type: "skill", uuid: "b" },
-        { embedding: [0, 0, 1], name: "C", type: "url", uuid: "c" },
-      ]),
+      buildDeterministicForceLayoutPositions(nodes, links),
     );
-    expect(centerDistance).toBeLessThan(MAX_CENTER_DISTANCE);
-    expect(linkedDistance).toBeLessThan(MAX_LINKED_DISTANCE);
+    expect(linkedDistance).toBeLessThan(100);
   });
 
-  it("throws when embeddings are missing", () => {
-    expect(() =>
-      buildDeterministicForceLayoutPositions([
-        { name: "A", type: "skill", uuid: "a" },
-        { name: "B", type: "skill", uuid: "b" },
-        { name: "C", type: "url", uuid: "c" },
-      ]),
-    ).toThrow("Sigma layout requires embeddings on every node");
+  it("does not require embeddings to place nodes", () => {
+    const positions = buildDeterministicForceLayoutPositions(
+      [{ name: "A", type: "skill", uuid: "a" }],
+      [],
+    );
+
+    expect(positions).toHaveProperty("a");
   });
 
   it("keeps node color priority done > selected > study > inactive", () => {
