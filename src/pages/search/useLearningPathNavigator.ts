@@ -10,6 +10,7 @@ import {
   computeMoveForward,
   DEFAULT_START_NODE_ID,
   isMoveForwardEnabled,
+  type MoveForwardResult,
 } from "./search-utils";
 
 interface UseLearningPathNavigatorParams {
@@ -74,6 +75,203 @@ function hydrateInitialState() {
 }
 
 /**
+ * Fetches a learning path for the selected target node.
+ *
+ * @param selectedResultId - The target node UUID.
+ * @returns The generated path tree.
+ */
+async function fetchLearningPathTree(selectedResultId: string): Promise<Tree> {
+  const response = await fetch(
+    `${BASE_URL}/paths/${DEFAULT_START_NODE_ID}/${selectedResultId}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch path: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  return { nodes: data.nodes, links: data.links };
+}
+
+/** Updated in-memory completion state for a node. */
+interface DoneNodeProgress {
+  ids: string[];
+  timestamps: Record<string, string>;
+}
+
+/** Updated in-memory and persisted completion state for links. */
+interface DoneLinkProgress {
+  ids: string[];
+  timestamps: Record<string, string>;
+}
+
+/**
+ * Adds the current node to the completed node IDs and timestamps.
+ */
+function createDoneNodeProgress(
+  currentNodeId: string,
+  doneNodeIds: string[],
+  doneNodeTimestamps: Record<string, string>,
+  timestamp: string,
+): DoneNodeProgress {
+  return {
+    ids: [...doneNodeIds, currentNodeId],
+    timestamps: { ...doneNodeTimestamps, [currentNodeId]: timestamp },
+  };
+}
+
+/**
+ * Adds newly completed links to their timestamp map when a next node exists.
+ */
+function createDoneLinkProgress(
+  result: MoveForwardResult,
+  doneLinkTimestamps: Record<string, string>,
+  timestamp: string,
+): DoneLinkProgress {
+  if (!result.nextNode) {
+    return { ids: [], timestamps: doneLinkTimestamps };
+  }
+
+  const timestamps = { ...doneLinkTimestamps };
+  for (const linkId of result.newDoneLinkIds) {
+    timestamps[linkId] = timestamp;
+  }
+
+  return { ids: result.newDoneLinkIds, timestamps };
+}
+
+/**
+ * Adds a completed node's reachable targets to the traversal and pending queues.
+ *
+ * @param currentNode - The completed node whose outgoing links are processed.
+ * @param pathTree - The generated learning path.
+ * @param doneNodeIds - IDs of nodes already completed.
+ * @param visitedNodeIds - IDs already processed during traversal.
+ * @param traversalQueue - FIFO worklist of completed nodes; branching may require
+ *   inspecting multiple nodes before finding the unfinished frontier.
+ * @param pendingNodeIds - Queue of unfinished nodes available to land on.
+ */
+function enqueueInitialPathTargets(
+  currentNode: WBNode,
+  pathTree: Tree,
+  doneNodeIds: string[],
+  visitedNodeIds: Set<string>,
+  traversalQueue: string[],
+  pendingNodeIds: string[],
+): void {
+  const outgoingLinks = pathTree.links.filter(
+    (link) => link.source === currentNode.uuid,
+  );
+
+  for (const link of outgoingLinks) {
+    const targetNode = pathTree.nodes.find((node) => node.uuid === link.target);
+    if (!targetNode) {
+      throw new Error(
+        `Path link "${link.uuid}" from "${link.source}" targets missing node "${link.target}".`,
+      );
+    }
+    if (visitedNodeIds.has(targetNode.uuid)) continue;
+
+    if (doneNodeIds.includes(targetNode.uuid)) {
+      // Target is done: continue BFS through it.
+      traversalQueue.push(targetNode.uuid);
+    } else if (!pendingNodeIds.includes(targetNode.uuid)) {
+      if (currentNode.type === "url" && targetNode.type === "skill") {
+        // URL priority: prepend taught skills for immediate practice.
+        pendingNodeIds.unshift(targetNode.uuid);
+      } else {
+        // Default: append unfinished targets to the back of the queue.
+        pendingNodeIds.push(targetNode.uuid);
+      }
+    }
+  }
+}
+
+/**
+ * Selects the first unfinished node from the pending queue.
+ *
+ * @param pendingNodeIds - IDs of unfinished nodes available to land on.
+ * @param pathTree - The generated learning path.
+ * @param doneNodeIds - IDs of nodes already completed.
+ * @returns The landing node and remaining queue, or null if none is unfinished.
+ */
+function findQueuedLandingState(
+  pendingNodeIds: string[],
+  pathTree: Tree,
+  doneNodeIds: string[],
+): { currentNode: WBNode; queue: string[] } | null {
+  for (const queuedId of pendingNodeIds) {
+    const queuedNode = pathTree.nodes.find((node) => node.uuid === queuedId);
+    if (queuedNode && !doneNodeIds.includes(queuedNode.uuid)) {
+      return {
+        currentNode: queuedNode,
+        queue: pendingNodeIds.filter((id) => id !== queuedId),
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Traverses from a completed start node to find the next landing node.
+ *
+ * @param pathTree - The generated learning path.
+ * @param startNode - The completed start node for this path.
+ * @param doneNodeIds - IDs of nodes already completed.
+ * @returns The landing node and remaining queue.
+ */
+function findLandingStateAfterCompletedStart(
+  pathTree: Tree,
+  startNode: WBNode,
+  doneNodeIds: string[],
+): { currentNode: WBNode | null; queue: string[] } {
+  // BFS from the start through done nodes, queuing taught skills from done URLs.
+  // Track traversal separately from completion to avoid reprocessing cycles or converging paths.
+  const visitedNodeIds = new Set<string>();
+  // Hold unfinished candidates in visit order; URL-taught skills go to the front.
+  const pendingNodeIds: string[] = [];
+  // Called only when the start node is done; add completed targets of processed
+  // nodes to this queue as traversal proceeds.
+  const traversalQueue: string[] = [startNode.uuid];
+
+  while (traversalQueue.length > 0) {
+    const currentId = traversalQueue.shift()!;
+    if (visitedNodeIds.has(currentId)) continue; // paths can converge e.g. when 2 urls teach the same skill, or 2 skills are prerequisite to the same url
+    visitedNodeIds.add(currentId);
+
+    const currentNode = pathTree.nodes.find((node) => node.uuid === currentId);
+    if (!currentNode) {
+      throw new Error(
+        `Node "${currentId}" is missing from the generated path.`,
+      );
+    }
+
+    // If this node is not done, it is the current frontier.
+    if (!doneNodeIds.includes(currentNode.uuid)) {
+      return { currentNode, queue: pendingNodeIds };
+    }
+
+    enqueueInitialPathTargets(
+      currentNode,
+      pathTree,
+      doneNodeIds,
+      visitedNodeIds,
+      traversalQueue,
+      pendingNodeIds,
+    );
+  }
+
+  // All traversed nodes were done; try any unfinished nodes still queued.
+  const queuedLandingState = findQueuedLandingState(
+    pendingNodeIds,
+    pathTree,
+    doneNodeIds,
+  );
+  return queuedLandingState ?? { currentNode: null, queue: pendingNodeIds };
+}
+
+/**
  * Simulates path traversal through already-done nodes to determine the
  * appropriate landing node and queue state on path generation.
  *
@@ -92,70 +290,17 @@ function getInitialLandingState(
   const startNode = pathTree.nodes.find(
     (n) => n.uuid === DEFAULT_START_NODE_ID,
   );
-  if (!startNode) return { currentNode: null, queue: [] };
+  if (!startNode) {
+    throw new Error("Generated path is missing the configured start node.");
+  }
 
-  // If start is not done, land immediately on it with no queue
+  // Start at the root with an empty queue. Move Forward adds outgoing nodes
+  // to the queue as it advances through the path.
   if (!doneNodeIds.includes(startNode.uuid)) {
     return { currentNode: startNode, queue: [] };
   }
 
-  // BFS from start through done nodes, pulling target skills of done URLs into queue
-  const visited = new Set<string>();
-  const queue: string[] = [];
-  const bfsQueue: string[] = [startNode.uuid];
-
-  while (bfsQueue.length > 0) {
-    const currentId = bfsQueue.shift()!;
-    // doneNodeIds tracks completion state, not traversal state.
-    // visited prevents re-processing nodes during this BFS (e.g., converging edges/cycles)
-    // so queue simulation terminates deterministically.
-    if (visited.has(currentId)) continue;
-    visited.add(currentId);
-
-    const currentNode = pathTree.nodes.find((n) => n.uuid === currentId);
-    if (!currentNode) continue;
-
-    // If this node is not done, it's our frontier
-    if (!doneNodeIds.includes(currentNode.uuid)) {
-      return { currentNode, queue };
-    }
-
-    // Node is done: process outgoing links
-    const outgoingLinks = pathTree.links.filter(
-      (link) => link.source === currentId,
-    );
-
-    for (const link of outgoingLinks) {
-      const targetNode = pathTree.nodes.find((n) => n.uuid === link.target);
-      if (!targetNode || visited.has(targetNode.uuid)) continue;
-
-      if (doneNodeIds.includes(targetNode.uuid)) {
-        // Target is done: continue BFS through it
-        bfsQueue.push(targetNode.uuid);
-      } else if (currentNode.type === "url" && targetNode.type === "skill") {
-        // URL priority: prepend taught skills to front for immediate practice
-        if (!queue.includes(targetNode.uuid)) {
-          queue.unshift(targetNode.uuid);
-        }
-      } else {
-        // Default: append undone target to back of queue
-        if (!queue.includes(targetNode.uuid)) {
-          queue.push(targetNode.uuid);
-        }
-      }
-    }
-  }
-
-  // All nodes visited were done; return first undone in queue or null
-  for (const queuedId of queue) {
-    const queuedNode = pathTree.nodes.find((n) => n.uuid === queuedId);
-    if (queuedNode && !doneNodeIds.includes(queuedNode.uuid)) {
-      const remaining = queue.filter((id) => id !== queuedId);
-      return { currentNode: queuedNode, queue: remaining };
-    }
-  }
-
-  return { currentNode: null, queue };
+  return findLandingStateAfterCompletedStart(pathTree, startNode, doneNodeIds);
 }
 
 /**
@@ -227,25 +372,16 @@ export function useLearningPathNavigator({
     }
   }, []);
 
-  const handleGeneratePath = useCallback(async () => {
-    if (!selectedResultId) return;
-
-    resetPath();
-
-    try {
-      const response = await fetch(
-        `${BASE_URL}/paths/${DEFAULT_START_NODE_ID}/${selectedResultId}`,
-      );
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch path: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      const nextPathTree: Tree = { nodes: data.nodes, links: data.links };
+  /**
+   * Sets the generated path and selects its initial navigation position.
+   *
+   * @param nextPathTree - The fetched learning path.
+   */
+  const initializePathNavigation = useCallback(
+    (nextPathTree: Tree) => {
       setPathTree(nextPathTree);
 
-      // Simulate traversal through done nodes to find appropriate landing node and queue
+      // Simulate traversal through done nodes to find the landing node and queue.
       const { currentNode: landingNode, queue: initialQueue } =
         getInitialLandingState(nextPathTree, universalTree, doneNodeIds);
 
@@ -255,18 +391,24 @@ export function useLearningPathNavigator({
       if (landingNode) {
         handleLandOnNode(landingNode);
       }
+    },
+    [doneNodeIds, handleLandOnNode, universalTree],
+  );
+
+  const handleGeneratePath = useCallback(async () => {
+    if (!selectedResultId) return;
+
+    resetPath();
+
+    try {
+      const nextPathTree = await fetchLearningPathTree(selectedResultId);
+      initializePathNavigation(nextPathTree);
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error("Error generating path:", error);
       resetPath();
     }
-  }, [
-    doneNodeIds,
-    handleLandOnNode,
-    resetPath,
-    selectedResultId,
-    universalTree,
-  ]);
+  }, [initializePathNavigation, resetPath, selectedResultId]);
 
   const handleMoveForward = useCallback(() => {
     if (!pathTree || !currentNodeId) {
@@ -275,14 +417,14 @@ export function useLearningPathNavigator({
 
     const now = new Date().toISOString();
 
-    // Mark current node as done with timestamp
-    const newDoneNodeIds = [...doneNodeIds, currentNodeId];
-    const newDoneNodeTimestamps = {
-      ...doneNodeTimestamps,
-      [currentNodeId]: now,
-    };
-    setDoneNodeIds(newDoneNodeIds);
-    setDoneNodeTimestamps(newDoneNodeTimestamps);
+    const doneNodeProgress = createDoneNodeProgress(
+      currentNodeId,
+      doneNodeIds,
+      doneNodeTimestamps,
+      now,
+    );
+    setDoneNodeIds(doneNodeProgress.ids);
+    setDoneNodeTimestamps(doneNodeProgress.timestamps);
 
     const result = computeMoveForward(
       pathTree,
@@ -294,15 +436,14 @@ export function useLearningPathNavigator({
 
     setNodeQueue(result.updatedQueue);
 
-    // Update done-link state when a next node exists
-    let newDoneLinkTimestamps = doneLinkTimestamps;
+    const doneLinkProgress = createDoneLinkProgress(
+      result,
+      doneLinkTimestamps,
+      now,
+    );
     if (result.nextNode) {
-      newDoneLinkTimestamps = { ...doneLinkTimestamps };
-      for (const linkId of result.newDoneLinkIds) {
-        newDoneLinkTimestamps[linkId] = now;
-      }
-      setDoneLinkIds((prev) => [...prev, ...result.newDoneLinkIds]);
-      setDoneLinkTimestamps(newDoneLinkTimestamps);
+      setDoneLinkIds((prev) => [...prev, ...doneLinkProgress.ids]);
+      setDoneLinkTimestamps(doneLinkProgress.timestamps);
       setCurrentNodeId(result.nextNode.uuid);
       handleLandOnNode(result.nextNode);
     }
@@ -311,8 +452,8 @@ export function useLearningPathNavigator({
     saveLocalProgress({
       schemaVersion: "1",
       lastUpdated: now,
-      doneNodeTimestamps: newDoneNodeTimestamps,
-      doneLinkTimestamps: newDoneLinkTimestamps,
+      doneNodeTimestamps: doneNodeProgress.timestamps,
+      doneLinkTimestamps: doneLinkProgress.timestamps,
       markedForStudyNodeIds,
     });
   }, [
