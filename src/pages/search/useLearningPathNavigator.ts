@@ -25,6 +25,7 @@ interface UseLearningPathNavigatorResult {
   doneLinkTimestamps: Record<string, string>;
   doneNodeIds: string[];
   doneNodeTimestamps: Record<string, string>;
+  handleConfirmSkill: () => void;
   handleGeneratePath: () => Promise<void>;
   handleMoveForward: () => void;
   isMoveForwardEnabled: () => boolean;
@@ -115,8 +116,12 @@ function createDoneNodeProgress(
   timestamp: string,
 ): DoneNodeProgress {
   return {
-    ids: [...doneNodeIds, currentNodeId],
-    timestamps: { ...doneNodeTimestamps, [currentNodeId]: timestamp },
+    ids: doneNodeIds.includes(currentNodeId)
+      ? doneNodeIds
+      : [...doneNodeIds, currentNodeId],
+    timestamps: doneNodeTimestamps[currentNodeId]
+      ? doneNodeTimestamps
+      : { ...doneNodeTimestamps, [currentNodeId]: timestamp },
   };
 }
 
@@ -468,6 +473,37 @@ export function useLearningPathNavigator({
     universalTree,
   ]);
 
+  const handleConfirmSkill = useCallback(() => {
+    if (!currentNode || currentNode.type !== "skill") {
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const doneNodeProgress = createDoneNodeProgress(
+      currentNode.uuid,
+      doneNodeIds,
+      doneNodeTimestamps,
+      now,
+    );
+
+    setDoneNodeIds(doneNodeProgress.ids);
+    setDoneNodeTimestamps(doneNodeProgress.timestamps);
+    saveLocalProgress({
+      schemaVersion: "1",
+      lastUpdated: now,
+      doneNodeTimestamps: doneNodeProgress.timestamps,
+      doneLinkTimestamps,
+      markedForStudyNodeIds,
+    });
+    setIsSkillConfirmed(true);
+  }, [
+    currentNode,
+    doneLinkTimestamps,
+    doneNodeIds,
+    doneNodeTimestamps,
+    markedForStudyNodeIds,
+  ]);
+
   /**
    * Re-reads persisted progress from localStorage and updates all in-memory
    * state. Call after mutations that bypass the hook (e.g., import).
@@ -501,6 +537,7 @@ export function useLearningPathNavigator({
     doneLinkTimestamps,
     doneNodeIds,
     doneNodeTimestamps,
+    handleConfirmSkill,
     handleGeneratePath,
     handleMoveForward,
     isMoveForwardEnabled: isMoveForwardEnabledCb,

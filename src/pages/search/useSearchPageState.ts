@@ -11,6 +11,7 @@ interface UseSearchPageStateResult {
   doneLinkIds: string[];
   doneNodeIds: string[];
   doneNodeTimestamps: Record<string, string>;
+  handleConfirmSkill: () => void;
   handleGeneratePath: () => Promise<void>;
   handleMoveForward: () => void;
   handleResultSelect: (nodeId: string) => void;
@@ -61,6 +62,7 @@ export function useSearchPageState(): UseSearchPageStateResult {
     doneLinkIds,
     doneNodeTimestamps,
     handleGeneratePath,
+    handleConfirmSkill,
     handleMoveForward,
     isMoveForwardEnabled,
     isSkillConfirmed,
@@ -110,6 +112,7 @@ export function useSearchPageState(): UseSearchPageStateResult {
     doneLinkIds,
     doneNodeIds,
     doneNodeTimestamps,
+    handleConfirmSkill,
     handleGeneratePath,
     handleMoveForward,
     handleResultSelect,

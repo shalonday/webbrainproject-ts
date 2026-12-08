@@ -235,6 +235,45 @@ describe("useLearningPathNavigator – persistence on Move Forward", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Skill confirmation
+// ---------------------------------------------------------------------------
+
+describe("useLearningPathNavigator – skill confirmation", () => {
+  it("marks the current skill done and persists it when confirmed", async () => {
+    const { result } = renderNavigator();
+
+    await act(async () => {
+      await result.current.handleGeneratePath();
+    });
+
+    act(() => {
+      result.current.handleMoveForward();
+    });
+    act(() => {
+      result.current.handleMoveForward();
+    });
+
+    expect(result.current.currentNodeId).toBe("skill2");
+
+    act(() => {
+      result.current.handleConfirmSkill();
+    });
+
+    expect(result.current.doneNodeIds).toContain("skill2");
+    expect(getLocalProgress()?.doneNodeTimestamps).toHaveProperty("skill2");
+    expect(result.current.isSkillConfirmed).toBe(true);
+
+    act(() => {
+      result.current.handleMoveForward();
+    });
+
+    expect(
+      result.current.doneNodeIds.filter((id) => id === "skill2"),
+    ).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Advance past done nodes on path generation
 // ---------------------------------------------------------------------------
 

@@ -42,6 +42,7 @@ function Search(): ReactNode {
     doneLinkIds,
     doneNodeIds,
     doneNodeTimestamps,
+    handleConfirmSkill,
     handleGeneratePath,
     handleMoveForward,
     handleResultSelect,
@@ -107,10 +108,6 @@ function Search(): ReactNode {
     // Allow Move Forward to proceed even without confirmation
     setIsSkillConfirmed(true);
   }, [setIsSkillConfirmed, setIsSkillModalOpen]);
-
-  const handleConfirmSkill = useCallback(() => {
-    setIsSkillConfirmed(true);
-  }, [setIsSkillConfirmed]);
 
   /**
    * Handles clicking on a path node.
