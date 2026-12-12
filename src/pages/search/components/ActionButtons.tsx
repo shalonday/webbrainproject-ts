@@ -1,4 +1,5 @@
 import { Box, Button } from "@mui/material";
+import { memo } from "react";
 
 interface ActionButtonsProps {
   hasPath: boolean;
@@ -24,7 +25,7 @@ interface ActionButtonsProps {
  * @param props.onMoveForward - Callback to move forward in the path.
  * @returns The rendered action buttons.
  */
-export function ActionButtons({
+function ActionButtonsComponent({
   isSearchActive,
   hasSearchResults,
   hasPath,
@@ -79,3 +80,5 @@ export function ActionButtons({
 
   return null;
 }
+
+export const ActionButtons = memo(ActionButtonsComponent);

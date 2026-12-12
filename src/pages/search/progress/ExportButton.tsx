@@ -1,5 +1,6 @@
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import { Fab, Tooltip } from "@mui/material";
+import { memo } from "react";
 
 import { exportProgress } from "../../../utils/progressStorage";
 
@@ -26,7 +27,7 @@ function triggerDownload(json: string): void {
  *
  * @returns The rendered export FAB.
  */
-export function ExportButton() {
+function ExportButtonComponent() {
   /**
    * Handles export button click by reading progress and triggering download.
    */
@@ -45,3 +46,5 @@ export function ExportButton() {
     </Tooltip>
   );
 }
+
+export const ExportButton = memo(ExportButtonComponent);

@@ -17,7 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { ChangeEvent, ReactNode } from "react";
-import { useCallback, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 
 import type { ImportStrategy } from "../../../types/types";
 import {
@@ -41,7 +41,7 @@ interface ImportDialogProps {
  * @param props.onImportSuccess - Callback invoked after a successful import.
  * @returns The rendered import FAB and dialog.
  */
-export function ImportDialog({
+function ImportDialogComponent({
   isPathActive,
   onImportSuccess,
 }: ImportDialogProps): ReactNode {
@@ -299,3 +299,5 @@ export function ImportDialog({
     </>
   );
 }
+
+export const ImportDialog = memo(ImportDialogComponent);

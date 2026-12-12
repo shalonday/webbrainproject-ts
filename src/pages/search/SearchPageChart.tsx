@@ -1,19 +1,8 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 
-import type { Tree, WBNode } from "../../types/types";
-import D3Chart from "./D3Chart";
+import type { SearchPageChartProps } from "./graph-renderer-types";
+import GraphRenderer from "./GraphRenderer";
 import { resolveInitialFocusNodeId } from "./search-utils";
-
-interface SearchPageChartProps {
-  currentNode?: WBNode | null;
-  doneLinkIds?: string[];
-  doneNodeIds?: string[];
-  doneNodeTimestamps?: Record<string, string>;
-  highlightedNodeIds?: string[];
-  markedForStudyNodeIds?: string[];
-  pathTree?: Tree | null;
-  universalTree: Tree;
-}
 
 /**
  * Displays the skill tree visualization using D3Chart with node selection support.
@@ -37,6 +26,8 @@ function SearchPageChart({
   doneLinkIds = [],
   doneNodeTimestamps = {},
   markedForStudyNodeIds = [],
+  onNodeTouchStart,
+  onNodeTouchEnd,
 }: SearchPageChartProps) {
   const [displayedTree] = useState(universalTree);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
@@ -49,16 +40,17 @@ function SearchPageChart({
   );
 
   // Prioritize path nodes over search highlights
-  const pathNodeIds = pathTree?.nodes?.map((node) => node.uuid) || [];
-  const allSelectedNodeIds =
-    pathNodeIds.length > 0
+  const allSelectedNodeIds = useMemo(() => {
+    const pathNodeIds = pathTree?.nodes?.map((node) => node.uuid) || [];
+    return pathNodeIds.length > 0
       ? pathNodeIds
       : [...new Set([...selectedNodeIds, ...highlightedNodeIds])];
+  }, [highlightedNodeIds, pathTree, selectedNodeIds]);
 
   /**
    * Handles node click events to toggle node selection.
    */
-  const handleNodeClick = (nodeId: string) => {
+  const handleNodeClick = useCallback((nodeId: string) => {
     setSelectedNodeIds((prevSelected) => {
       if (prevSelected.includes(nodeId)) {
         // Deselect if already selected
@@ -68,11 +60,11 @@ function SearchPageChart({
         return [...prevSelected, nodeId];
       }
     });
-  };
+  }, []);
 
   return (
     <>
-      <D3Chart
+      <GraphRenderer
         currentNode={currentNode}
         doneLinkIds={doneLinkIds}
         doneNodeIds={doneNodeIds}
@@ -80,6 +72,8 @@ function SearchPageChart({
         initialFocusNodeId={initialFocusNodeId}
         markedForStudyNodeIds={markedForStudyNodeIds}
         onNodeClick={handleNodeClick}
+        onNodeTouchEnd={onNodeTouchEnd}
+        onNodeTouchStart={onNodeTouchStart}
         pathTree={pathTree}
         selectedNodeIds={allSelectedNodeIds}
         tree={displayedTree}
@@ -88,4 +82,4 @@ function SearchPageChart({
   );
 }
 
-export default SearchPageChart;
+export default memo(SearchPageChart);

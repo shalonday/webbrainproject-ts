@@ -1,4 +1,3 @@
-import type React from "react";
 import { useCallback, useMemo, useState } from "react";
 
 import { useSkillTreesContext } from "../../contexts/SkillTreesContext";
@@ -12,8 +11,8 @@ interface UseSearchPageStateResult {
   doneLinkIds: string[];
   doneNodeIds: string[];
   doneNodeTimestamps: Record<string, string>;
+  handleConfirmSkill: () => void;
   handleGeneratePath: () => Promise<void>;
-  handleKeyDown: (event: React.KeyboardEvent) => void;
   handleMoveForward: () => void;
   handleResultSelect: (nodeId: string) => void;
   handleSearch: (term: string) => void;
@@ -63,6 +62,7 @@ export function useSearchPageState(): UseSearchPageStateResult {
     doneLinkIds,
     doneNodeTimestamps,
     handleGeneratePath,
+    handleConfirmSkill,
     handleMoveForward,
     isMoveForwardEnabled,
     isSkillConfirmed,
@@ -98,15 +98,6 @@ export function useSearchPageState(): UseSearchPageStateResult {
     [resetPath, universalTree],
   );
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (event.key === "Enter") {
-        handleSearch(searchTerm);
-      }
-    },
-    [handleSearch, searchTerm],
-  );
-
   const handleResultSelect = useCallback(
     (nodeId: string) => {
       setSelectedResultId(nodeId);
@@ -121,8 +112,8 @@ export function useSearchPageState(): UseSearchPageStateResult {
     doneLinkIds,
     doneNodeIds,
     doneNodeTimestamps,
+    handleConfirmSkill,
     handleGeneratePath,
-    handleKeyDown,
     handleMoveForward,
     handleResultSelect,
     handleSearch,

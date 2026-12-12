@@ -5,6 +5,7 @@ import {
   ListItemText,
   Typography,
 } from "@mui/material";
+import { memo } from "react";
 
 import type { WBNode } from "../../../types/types";
 
@@ -26,7 +27,7 @@ interface ResultsListProps {
  * @param props.searchTerm - The search term used.
  * @returns The rendered results list.
  */
-export function ResultsList({
+function ResultsListComponent({
   results,
   selectedResultId,
   onResultSelect,
@@ -46,6 +47,7 @@ export function ResultsList({
           <ListItem key={node.uuid} disablePadding>
             <ListItemButton
               selected={selectedResultId === node.uuid}
+              data-selected={selectedResultId === node.uuid ? "true" : "false"}
               onClick={() => onResultSelect(node.uuid)}
               sx={{
                 borderRadius: 2,
@@ -74,3 +76,13 @@ export function ResultsList({
     </>
   );
 }
+
+export const ResultsList = memo(
+  ResultsListComponent,
+  (previousProps, nextProps) =>
+    previousProps.results === nextProps.results &&
+    previousProps.selectedResultId === nextProps.selectedResultId &&
+    previousProps.onResultSelect === nextProps.onResultSelect &&
+    (previousProps.results.length > 0 ||
+      previousProps.searchTerm === nextProps.searchTerm), // If results are not >0, this component should update when the term changes, for the "No results found" message.
+);

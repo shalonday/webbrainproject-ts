@@ -4,9 +4,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { SkillTreesContextProvider } from "../../contexts/SkillTreesContext";
+import Edit from "../../pages/edit/Edit";
 import Search from "../../pages/search/Search";
 import { getSkillTestConfig } from "../../pages/skill-test/registry";
 import { SkillTestRoute } from "../../pages/skill-test/SkillTestRoute";
+import type { AnalyzeResponse } from "../../types/types";
 import { server } from "../setup";
 
 /**
@@ -14,7 +16,10 @@ import { server } from "../setup";
  *
  * @param initialEntries - The initial route path(s).
  */
-function renderSearchPageWithRouter(initialEntries: string[] = ["/"]): void {
+function renderSearchPageWithRouter(
+  initialEntries: string[] = ["/"],
+  analyzeResponse?: AnalyzeResponse,
+): void {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -22,13 +27,23 @@ function renderSearchPageWithRouter(initialEntries: string[] = ["/"]): void {
       },
     },
   });
+  const routerEntries =
+    analyzeResponse && initialEntries[0] === "/edit"
+      ? [
+          {
+            pathname: "/edit",
+            state: { analyzeResponse },
+          },
+        ]
+      : initialEntries;
 
   render(
     <QueryClientProvider client={queryClient}>
       <SkillTreesContextProvider>
-        <MemoryRouter initialEntries={initialEntries}>
+        <MemoryRouter initialEntries={routerEntries}>
           <Routes>
             <Route path="/" element={<Search />} />
+            <Route path="/edit" element={<Edit />} />
             <Route path="/paths/:startId/:endId" element={<Search />} />
             <Route path="/skill-test/:nodeId" element={<SkillTestRoute />} />
           </Routes>
@@ -70,6 +85,32 @@ describe("React Router integration", () => {
       /search for a skill or url/i,
     );
     expect(searchInput).toBeInTheDocument();
+  });
+
+  it("redirects to Search when Edit has no analyze response", async () => {
+    renderSearchPageWithRouter(["/edit"]);
+
+    await waitForGraphToLoad();
+    expect(
+      screen.getByPlaceholderText(/search for a skill or url/i),
+    ).toBeInTheDocument();
+  });
+
+  it("displays the analyzed title and content from router state", () => {
+    const analyzeResponse: AnalyzeResponse = {
+      url: "https://example.com/lesson",
+      title: "Example lesson",
+      content: "Lesson content",
+      prerequisites: [{ name: "Basic arithmetic", uuid: null }],
+      objectives: [{ name: "Solve equations", uuid: null }],
+    };
+    renderSearchPageWithRouter(["/edit"], analyzeResponse);
+
+    expect(
+      screen.getByRole("heading", { name: "Example lesson" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Lesson content")).toBeInTheDocument();
+    expect(screen.getByTestId("edit-sigma-graph")).toBeInTheDocument();
   });
 
   it("auto-generates path when URL contains endId param", async () => {

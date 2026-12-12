@@ -10,6 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { ReactNode } from "react";
+import { memo } from "react";
 
 interface SkillModalProps {
   isOpen: boolean;
@@ -31,7 +32,7 @@ interface SkillModalProps {
  * @param props.isConfirmed - Whether the user has confirmed the skill.
  * @returns The rendered skill modal dialog.
  */
-export function SkillModal({
+function SkillModalComponent({
   isOpen,
   skillName,
   onClose,
@@ -82,3 +83,5 @@ export function SkillModal({
     </Dialog>
   );
 }
+
+export const SkillModal = memo(SkillModalComponent);

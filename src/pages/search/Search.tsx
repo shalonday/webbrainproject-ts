@@ -11,8 +11,8 @@ import {
   Tooltip,
 } from "@mui/material";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { createPerkAPIClient } from "../../api/perkClient";
 import type { WBNode } from "../../types/types";
@@ -33,6 +33,7 @@ import { useSearchPageState } from "./useSearchPageState";
  */
 function Search(): ReactNode {
   const { endId } = useParams<{ startId?: string; endId?: string }>();
+  const navigate = useNavigate();
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
   const apiClient = useMemo(() => createPerkAPIClient(), []);
   const {
@@ -41,8 +42,8 @@ function Search(): ReactNode {
     doneLinkIds,
     doneNodeIds,
     doneNodeTimestamps,
+    handleConfirmSkill,
     handleGeneratePath,
-    handleKeyDown,
     handleMoveForward,
     handleResultSelect,
     handleSearch,
@@ -65,6 +66,22 @@ function Search(): ReactNode {
     universalTree,
   } = useSearchPageState();
 
+  /**
+   * Analyzes a URL and opens the edit page when both candidate groups exist.
+   *
+   * @param url - The URL to analyze for ingestion.
+   */
+  const handleAnalyzeUrl = useCallback(
+    async (url: string): Promise<void> => {
+      const response = await apiClient.analyzeUrl(url);
+
+      if (response.prerequisites.length > 0 && response.objectives.length > 0) {
+        navigate("/edit", { state: { analyzeResponse: response } });
+      }
+    },
+    [apiClient, navigate],
+  );
+
   // Auto-generate path from URL params
   useEffect(() => {
     if (endId && !pathTree) {
@@ -86,11 +103,11 @@ function Search(): ReactNode {
    * - Track skipped nodes separately in progress state (distinct from completed nodes)
    * - Render skipped nodes in different color (e.g., amber/yellow) vs completed (green)
    */
-  const handleCloseSkillModal = () => {
+  const handleCloseSkillModal = useCallback(() => {
     setIsSkillModalOpen(false);
     // Allow Move Forward to proceed even without confirmation
     setIsSkillConfirmed(true);
-  };
+  }, [setIsSkillConfirmed, setIsSkillModalOpen]);
 
   /**
    * Handles clicking on a path node.
@@ -98,10 +115,10 @@ function Search(): ReactNode {
    *
    * @param {WBNode} node - The node that was clicked.
    */
-  const handlePathNodeClick = (node: WBNode) => {
+  const handlePathNodeClick = useCallback((node: WBNode) => {
     // eslint-disable-next-line no-console
     console.log("Path node clicked:", node);
-  };
+  }, []);
 
   /**
    * Handles search term changes.
@@ -109,12 +126,12 @@ function Search(): ReactNode {
    *
    * @param value - The new search term.
    */
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value);
-    if (!value.trim()) {
-      handleSearch("");
-    }
-  };
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      setSearchTerm(value);
+    },
+    [setSearchTerm],
+  );
 
   if (isLoadingQuery) {
     return (
@@ -194,12 +211,13 @@ function Search(): ReactNode {
             : isMoveForwardEnabled()
         }
         isSearchActive={isSearchActive}
+        onAnalyzeUrl={handleAnalyzeUrl}
         onGeneratePath={handleGeneratePath}
-        onKeyDown={handleKeyDown}
         onMoveForward={handleMoveForward}
         onPathNodeClick={handlePathNodeClick}
         onResultSelect={handleResultSelect}
         onSearchChange={handleSearchChange}
+        onSearchSubmit={handleSearch}
         pathTree={pathTree}
         recommendedNodes={recommendedNodes}
         searchResults={searchResults}
@@ -236,7 +254,7 @@ function Search(): ReactNode {
         isOpen={isSkillModalOpen}
         skillName={currentNode?.name}
         onClose={handleCloseSkillModal}
-        onConfirm={() => setIsSkillConfirmed(true)}
+        onConfirm={handleConfirmSkill}
         isConfirmed={isSkillConfirmed}
       />
     </Box>

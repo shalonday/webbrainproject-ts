@@ -5,6 +5,7 @@ import {
   ListItemText,
   Typography,
 } from "@mui/material";
+import { memo } from "react";
 
 import type { WBNode } from "../../../types/types";
 
@@ -20,7 +21,9 @@ interface RecommendedListProps {
  * @param props.recommendedNodes - Array of recommended nodes to display.
  * @returns The rendered recommended list.
  */
-export function RecommendedList({ recommendedNodes }: RecommendedListProps) {
+function RecommendedListComponent({
+  recommendedNodes,
+}: RecommendedListProps) {
   return (
     <>
       <Typography
@@ -60,3 +63,5 @@ export function RecommendedList({ recommendedNodes }: RecommendedListProps) {
     </>
   );
 }
+
+export const RecommendedList = memo(RecommendedListComponent);
