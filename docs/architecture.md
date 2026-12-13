@@ -6,6 +6,12 @@
 - State for the universal graph comes from the `SkillTreesContext` (tree + loading flag).
 - Tests: Vitest + Testing Library + MSW.
 
+## Authentication
+
+- `/login` renders `src/pages/login/Login.tsx`, which signs users in with email and password through Supabase Auth and returns them to `/` on success.
+- `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when sign-in is attempted without blocking public routes.
+- Routes are not currently protected, and signup is not implemented.
+
 ## Search page responsibilities
 
 - `useSearchPageState`: page orchestrator. Manages search term/results/selection, pulls the universal tree from context, computes highlighted nodes, and hands the selected result ID to the navigator.

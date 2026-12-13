@@ -48,4 +48,13 @@ describe("App component", () => {
     );
     expect(searchInput).toBeInTheDocument();
   });
+
+  it("renders the login page at /login", async () => {
+    window.history.pushState({}, "", "/login");
+    renderApp();
+
+    expect(
+      await screen.findByRole("heading", { name: /sign in to web brain/i }),
+    ).toBeInTheDocument();
+  });
 });
