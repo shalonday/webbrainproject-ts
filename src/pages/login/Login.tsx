@@ -4,6 +4,7 @@ import {
   Button,
   CircularProgress,
   Container,
+  Link,
   Paper,
   Stack,
   TextField,
@@ -132,6 +133,13 @@ function Login() {
                 <Button component={RouterLink} to="/" variant="text">
                   Back to search
                 </Button>
+
+                <Typography align="center" color="text.secondary" variant="body2">
+                  Don&apos;t have an account?{" "}
+                  <Link component={RouterLink} to="/signup" underline="hover">
+                    Sign up
+                  </Link>
+                </Typography>
               </Stack>
             </Box>
           </Stack>

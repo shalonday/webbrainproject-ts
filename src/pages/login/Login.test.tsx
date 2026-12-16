@@ -26,6 +26,7 @@ function renderLogin() {
     <MemoryRouter initialEntries={["/login"]}>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<div>Sign up page</div>} />
         <Route path="/" element={<div>Search page</div>} />
       </Routes>
     </MemoryRouter>,
@@ -87,5 +88,14 @@ describe("Login", () => {
       "Supabase is not configured.",
     );
     expect(screen.queryByText("Search page")).not.toBeInTheDocument();
+  });
+
+  it("navigates to sign up from the login page", async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    await user.click(screen.getByRole("link", { name: /sign up/i }));
+
+    expect(await screen.findByText("Sign up page")).toBeInTheDocument();
   });
 });
