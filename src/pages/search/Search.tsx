@@ -2,7 +2,6 @@ import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import CloseIcon from "@mui/icons-material/Close";
 import {
   Box,
-  Button,
   CircularProgress,
   Dialog,
   DialogContent,
@@ -13,9 +12,10 @@ import {
 } from "@mui/material";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { createPerkAPIClient } from "../../api/perkClient";
+import AccountIndicator from "../../components/auth/AccountIndicator";
 import type { WBNode } from "../../types/types";
 import { RAGChatbot } from "./chatbot/RAGChatbot";
 import { BottomSheet } from "./components/BottomSheet";
@@ -151,19 +151,7 @@ function Search(): ReactNode {
 
   return (
     <Box sx={{ position: "relative", width: "100%", height: "100vh" }}>
-      <Button
-        component={RouterLink}
-        to="/login"
-        variant="outlined"
-        sx={{
-          position: "absolute",
-          top: 32,
-          right: 92,
-          zIndex: 1100,
-        }}
-      >
-        Sign in
-      </Button>
+      <AccountIndicator />
 
       <Tooltip title="Open chatbot">
         <Fab

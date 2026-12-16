@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { createPerkAPIClient } from "../../api/perkClient";
+import AccountIndicator from "../../components/auth/AccountIndicator";
 import type { AnalyzedSkill, AnalyzeResponse, WBNode } from "../../types/types";
 import { createAnalyzeResponseTree } from "./createAnalyzeResponseTree";
 import EditSigmaGraph from "./EditSigmaGraph";
@@ -155,6 +156,7 @@ function EditContent({
 
   return (
     <Box component="main" sx={{ p: 3 }}>
+      <AccountIndicator />
       <Box
         aria-label="Instructions"
         component="section"
