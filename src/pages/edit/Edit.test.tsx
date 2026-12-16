@@ -175,6 +175,9 @@ describe("Edit skill interactions", () => {
 
       expect(await screen.findByText("Submission sent for administrator review.")).toBeInTheDocument();
       expect(query).toContain('ON CREATE SET skill1.name = "Reviewed skill"');
+      expect(query).toContain('url.added_by = "learner@example.com"');
+      expect(query).toContain('skill1.added_by = "learner@example.com"');
+      expect(query).toContain('relationship0.added_by = "learner@example.com"');
       expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     });
 

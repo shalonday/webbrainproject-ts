@@ -109,6 +109,7 @@ function EditContent({
   analyzeResponse: AnalyzeResponse;
 }) {
   const { session } = useSupabaseSession();
+  const addedBy = session?.user.email;
   const [tree, setTree] = useState(() =>
     createAnalyzeResponseTree(analyzeResponse),
   );
@@ -121,11 +122,11 @@ function EditContent({
 
   /** Sends the reviewed graph to the administrator. */
   async function handleSubmit() {
-    if (!session || isSubmitting || submitted) return;
+    if (!addedBy || isSubmitting || submitted) return;
     setIsSubmitting(true);
     setSubmitError("");
     try {
-      const query = transformSubmissionToCypher(tree);
+      const query = transformSubmissionToCypher(tree, addedBy);
       await createPerkAPIClient().submitIngestion(query);
       setSubmitted(true);
     } catch (error) {
@@ -250,14 +251,16 @@ function EditContent({
         <Button variant="outlined">Cancel</Button>
         <Tooltip
           title={
-            session
+            addedBy
               ? ""
-              : "No user is currently signed in. Sign in to submit."
+              : session
+                ? "The signed-in user has no email address."
+                : "No user is currently signed in. Sign in to submit."
           }
         >
           <span>
             <Button
-              disabled={!session || isSubmitting || submitted}
+              disabled={!addedBy || isSubmitting || submitted}
               onClick={handleSubmit}
               variant="contained"
             >
