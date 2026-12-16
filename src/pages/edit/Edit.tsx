@@ -1,10 +1,11 @@
-import { Alert, Box, Button, Typography } from "@mui/material";
+import { Alert, Box, Button, Tooltip, Typography } from "@mui/material";
 import axios from "axios";
 import { type ReactNode, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { createPerkAPIClient } from "../../api/perkClient";
 import AccountIndicator from "../../components/auth/AccountIndicator";
+import { useSupabaseSession } from "../../hooks/useSupabaseSession";
 import type { AnalyzedSkill, AnalyzeResponse, WBNode } from "../../types/types";
 import { createAnalyzeResponseTree } from "./createAnalyzeResponseTree";
 import EditSigmaGraph from "./EditSigmaGraph";
@@ -107,6 +108,7 @@ function EditContent({
 }: {
   analyzeResponse: AnalyzeResponse;
 }) {
+  const { session } = useSupabaseSession();
   const [tree, setTree] = useState(() =>
     createAnalyzeResponseTree(analyzeResponse),
   );
@@ -119,7 +121,7 @@ function EditContent({
 
   /** Sends the reviewed graph to the administrator. */
   async function handleSubmit() {
-    if (isSubmitting || submitted) return;
+    if (!session || isSubmitting || submitted) return;
     setIsSubmitting(true);
     setSubmitError("");
     try {
@@ -246,9 +248,23 @@ function EditContent({
         }}
       >
         <Button variant="outlined">Cancel</Button>
-        <Button disabled={isSubmitting || submitted} onClick={handleSubmit} variant="contained">
-          {isSubmitting ? "Submitting..." : "Submit"}
-        </Button>
+        <Tooltip
+          title={
+            session
+              ? ""
+              : "No user is currently signed in. Sign in to submit."
+          }
+        >
+          <span>
+            <Button
+              disabled={!session || isSubmitting || submitted}
+              onClick={handleSubmit}
+              variant="contained"
+            >
+              {isSubmitting ? "Submitting..." : "Submit"}
+            </Button>
+          </span>
+        </Tooltip>
       </Box>
     </Box>
   );
