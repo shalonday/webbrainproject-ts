@@ -78,8 +78,12 @@ describe("SignUp", () => {
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Check your email for a confirmation link.",
+      "Success! If you have not previously signed up with this email, you should receive a confirmation link.",
     );
+    expect(screen.getByRole("link", { name: /sign in/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /forgot password/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Search page")).not.toBeInTheDocument();
   });
 
@@ -120,10 +124,13 @@ describe("SignUp", () => {
     expect(screen.queryByText("Search page")).not.toBeInTheDocument();
   });
 
-  it("links existing users to sign in", async () => {
+  it("offers sign-in and password-reset links", async () => {
     const user = userEvent.setup();
     renderSignUp();
 
+    expect(
+      screen.getByRole("link", { name: /forgot password/i }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: /sign in/i }));
 
     expect(await screen.findByText("Login page")).toBeInTheDocument();

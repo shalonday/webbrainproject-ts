@@ -111,6 +111,16 @@ function Login() {
                   value={password}
                 />
 
+                <Link
+                  component={RouterLink}
+                  sx={{ alignSelf: "flex-end" }}
+                  to="/forgot-password"
+                  underline="hover"
+                  variant="body2"
+                >
+                  Forgot password?
+                </Link>
+
                 {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
 
                 <Button

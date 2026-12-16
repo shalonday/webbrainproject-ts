@@ -59,14 +59,19 @@ function SignUp() {
       }
 
       if (data.session) {
+        // we enter this when email confirmation is not required.
         navigate("/", { replace: true });
         return;
       }
 
-      setSuccessMessage("Check your email for a confirmation link.");
+      setSuccessMessage(
+        "Success! If you have not previously signed up with this email, you should receive a confirmation link.",
+      );
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Unable to create your account.",
+        error instanceof Error
+          ? error.message
+          : "Unable to create your account.",
       );
     } finally {
       setIsSubmitting(false);
@@ -155,10 +160,22 @@ function SignUp() {
                   {isSubmitting ? "Creating account..." : "Create account"}
                 </Button>
 
-                <Typography align="center" color="text.secondary" variant="body2">
+                <Typography
+                  align="center"
+                  color="text.secondary"
+                  variant="body2"
+                >
                   Already have an account?{" "}
                   <Link component={RouterLink} to="/login" underline="hover">
                     Sign in
+                  </Link>
+                  {" · "}
+                  <Link
+                    component={RouterLink}
+                    to="/forgot-password"
+                    underline="hover"
+                  >
+                    Forgot password?
                   </Link>
                 </Typography>
               </Stack>

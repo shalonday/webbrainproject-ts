@@ -9,7 +9,8 @@
 ## Authentication
 
 - `/login` renders `src/pages/login/Login.tsx`, which signs users in with email and password through Supabase Auth and returns them to `/` on success.
-- `/signup` renders `src/pages/signup/SignUp.tsx`, which creates accounts with email and password through Supabase Auth. It validates matching passwords, routes users with an active session to `/`, and displays a confirmation-email notice.
+- `/signup` renders `src/pages/signup/SignUp.tsx`, which creates accounts with email and password through Supabase Auth. It validates matching passwords, routes users with an active session to `/`, and gives generic guidance for confirmation, sign-in, or password reset when no session is returned.
+- `/forgot-password` requests a reset email through Supabase Auth; `/reset-password` updates the password for the session established by the reset link. Configure the app's `/reset-password` URL in Supabase Auth's allowed redirect URLs.
 - `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when an auth action is attempted without blocking public routes.
 - Routes are not currently protected.
 
