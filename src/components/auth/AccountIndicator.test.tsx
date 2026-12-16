@@ -1,19 +1,21 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AccountIndicator from "./AccountIndicator";
 
-const { onAuthStateChange, unsubscribe } = vi.hoisted(() => ({
+const { onAuthStateChange, signOut, unsubscribe } = vi.hoisted(() => ({
   onAuthStateChange: vi.fn(),
+  signOut: vi.fn(),
   unsubscribe: vi.fn(),
 }));
 
 vi.mock("../../utils/supabase", () => ({
   /** Returns the mocked Supabase client used by this test. */
   getSupabaseClient: () => ({
-    auth: { onAuthStateChange },
+    auth: { onAuthStateChange, signOut },
   }),
 }));
 
@@ -50,7 +52,8 @@ describe("AccountIndicator", () => {
     vi.clearAllMocks();
   });
 
-  it("shows the email from the active session and updates after sign-out", () => {
+  it("shows the session email and signs out of the local session", async () => {
+    const user = userEvent.setup();
     let authChange:
       | ((event: AuthChangeEvent, session: Session | null) => void)
       | undefined;
@@ -61,21 +64,44 @@ describe("AccountIndicator", () => {
         return { data: { subscription: { unsubscribe } } };
       },
     );
+    signOut.mockImplementation(async () => {
+      authChange?.("SIGNED_OUT", null);
+      return { error: null };
+    });
     const { unmount } = renderAccountIndicator();
 
     expect(
       screen.getByLabelText("Signed in as learner@example.com"),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /sign out/i }));
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
 
-    act(() => authChange?.("SIGNED_OUT", null));
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-      "href",
-      "/login",
-    );
+    expect(
+      await screen.findByRole("link", { name: "Sign in" }),
+    ).toHaveAttribute("href", "/login");
 
     unmount();
     expect(unsubscribe).toHaveBeenCalled();
+  });
+
+  it("shows a sign-out error returned by Supabase", async () => {
+    const user = userEvent.setup();
+    onAuthStateChange.mockImplementation(
+      (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
+        callback("INITIAL_SESSION", signedInSession);
+        return { data: { subscription: { unsubscribe } } };
+      },
+    );
+    signOut.mockResolvedValue({
+      error: { message: "Unable to revoke session." },
+    });
+    renderAccountIndicator();
+
+    await user.click(screen.getByRole("button", { name: /sign out/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Unable to revoke session.",
+    );
   });
 
   it("shows sign in after an initial session with no user", () => {

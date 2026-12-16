@@ -1,5 +1,5 @@
-import { Box, Button, Chip, Tooltip } from "@mui/material";
-import { useEffect, useState } from "react";
+import { Alert, Box, Button, Chip, Stack, Tooltip } from "@mui/material";
+import { type MouseEvent, useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { getSupabaseClient } from "../../utils/supabase";
@@ -28,6 +28,8 @@ function AccountIndicator() {
     initializationError: clientResult.initializationError,
     isInitialized: clientResult.client === null,
   }));
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
 
   useEffect(() => {
     if (!clientResult.client) return;
@@ -46,6 +48,38 @@ function AccountIndicator() {
     return () => data.subscription.unsubscribe();
   }, [clientResult]);
 
+  /**
+   * Signs out of this browser session.
+   *
+   * @param event - The button click event.
+   * @returns A promise that resolves when sign-out completes.
+   */
+  async function handleSignOut(event: MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setSignOutError("");
+    setIsSigningOut(true);
+
+    try {
+      if (!clientResult.client) {
+        throw new Error("Supabase is not configured.");
+      }
+
+      const { error } = await clientResult.client.auth.signOut({
+        scope: "local",
+      });
+
+      if (error) {
+        setSignOutError(error.message);
+      }
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error ? error.message : "Unable to sign out.",
+      );
+    } finally {
+      setIsSigningOut(false);
+    }
+  }
+
   if (!accountState.isInitialized) {
     return null;
   }
@@ -59,31 +93,44 @@ function AccountIndicator() {
         zIndex: 1100,
       }}
     >
-      {accountState.email ? (
-        <Chip
-          aria-label={`Signed in as ${accountState.email}`}
-          label={"Signed in as " + accountState.email}
-          size="small"
-          sx={{ maxWidth: { xs: 180, sm: 280 } }}
-          title={accountState.email}
-          variant="outlined"
-        />
-      ) : (
-        <Tooltip title={accountState.initializationError}>
-          <Button
-            aria-label={
-              accountState.initializationError
-                ? `Sign in. ${accountState.initializationError}`
-                : "Sign in"
-            }
-            component={RouterLink}
-            to="/login"
-            variant="outlined"
-          >
-            Sign in
-          </Button>
-        </Tooltip>
-      )}
+      <Stack alignItems="flex-end" spacing={1}>
+        {accountState.email ? (
+          <Stack alignItems="center" direction="row" spacing={1}>
+            <Chip
+              aria-label={`Signed in as ${accountState.email}`}
+              label={"Signed in as " + accountState.email}
+              size="small"
+              sx={{ maxWidth: { xs: 180, sm: 280 } }}
+              title={accountState.email}
+              variant="outlined"
+            />
+            <Button
+              disabled={isSigningOut}
+              onClick={handleSignOut}
+              size="small"
+              variant="outlined"
+            >
+              {isSigningOut ? "Signing out..." : "Sign out"}
+            </Button>
+          </Stack>
+        ) : (
+          <Tooltip title={accountState.initializationError}>
+            <Button
+              aria-label={
+                accountState.initializationError
+                  ? `Sign in. ${accountState.initializationError}`
+                  : "Sign in"
+              }
+              component={RouterLink}
+              to="/login"
+              variant="outlined"
+            >
+              Sign in
+            </Button>
+          </Tooltip>
+        )}
+        {signOutError && <Alert severity="error">{signOutError}</Alert>}
+      </Stack>
     </Box>
   );
 }
