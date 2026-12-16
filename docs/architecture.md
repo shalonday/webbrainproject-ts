@@ -9,8 +9,9 @@
 ## Authentication
 
 - `/login` renders `src/pages/login/Login.tsx`, which signs users in with email and password through Supabase Auth and returns them to `/` on success.
-- `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when sign-in is attempted without blocking public routes.
-- Routes are not currently protected, and signup is not implemented.
+- `/signup` renders `src/pages/signup/SignUp.tsx`, which creates accounts with email and password through Supabase Auth. It validates matching passwords, routes users with an active session to `/`, and displays a confirmation-email notice.
+- `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when an auth action is attempted without blocking public routes.
+- Routes are not currently protected.
 
 ## Search page responsibilities
 
