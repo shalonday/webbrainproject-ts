@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import { screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as perkClientModule from "../../api/perkClient";
 import type { AnalyzeResponse } from "../../types/types";
@@ -12,6 +13,33 @@ import {
   renderSearchPage,
   waitForGraphToLoad,
 } from "./searchTestUtils";
+
+const { onAuthStateChange, unsubscribe } = vi.hoisted(() => ({
+  onAuthStateChange: vi.fn(),
+  unsubscribe: vi.fn(),
+}));
+
+vi.mock("../../utils/supabase", () => ({
+  /** Returns the mocked Supabase client used by this test. */
+  getSupabaseClient: () => ({
+    auth: { onAuthStateChange },
+  }),
+}));
+
+const signedInSession: Session = {
+  access_token: "access-token",
+  expires_in: 3600,
+  refresh_token: "refresh-token",
+  token_type: "bearer",
+  user: {
+    id: "user-id",
+    app_metadata: {},
+    user_metadata: {},
+    aud: "authenticated",
+    created_at: "2026-01-01T00:00:00Z",
+    email: "learner@example.com",
+  },
+};
 
 const analyzeUrlMock = vi.fn().mockResolvedValue({
   url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
@@ -33,10 +61,22 @@ const viableAnalyzeResponse: AnalyzeResponse = {
  * Tests for the Search input box functionality.
  */
 describe("Search input box", () => {
+  beforeEach(() => {
+    onAuthStateChange.mockImplementation(
+      (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
+        callback("INITIAL_SESSION", signedInSession);
+        return { data: { subscription: { unsubscribe } } };
+      },
+    );
+  });
+
   it(
     "is focused when tab is pressed four times (skips FABs)",
     { timeout: 20000 },
     async () => {
+      onAuthStateChange.mockImplementation(() => ({
+        data: { subscription: { unsubscribe } },
+      }));
       renderSearchPage();
       const user = userEvent.setup();
       await waitForGraphToLoad();
@@ -86,6 +126,44 @@ describe("Search input box", () => {
     expect(dialog).toBeInTheDocument();
     expect(screen.getByLabelText(/^URL$/i)).toHaveValue(
       "https://example.com/learn",
+    );
+  });
+
+  it("prompts signed-out users to sign in before adding a URL", async () => {
+    onAuthStateChange.mockImplementation(
+      (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
+        callback("INITIAL_SESSION", null);
+        return { data: { subscription: { unsubscribe } } };
+      },
+    );
+    renderSearchPage();
+    const user = userEvent.setup();
+    await waitForGraphToLoad();
+
+    await user.click(getSearchInput());
+    await user.keyboard("https://example.com/learn");
+    await user.click(screen.getByRole("button", { name: /add url/i }));
+
+    const signInDialog = await screen.findByRole("dialog", {
+      name: /sign in required/i,
+    });
+    expect(
+      within(signInDialog).getByText(
+        "You need to sign in before you can add a URL.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(signInDialog).getByRole("link", { name: "Sign in" }),
+    ).toHaveAttribute("href", "/login");
+    expect(
+      screen.queryByRole("dialog", { name: /^add url$/i }),
+    ).not.toBeInTheDocument();
+
+    await user.click(within(signInDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: /sign in required/i }),
+      ).not.toBeInTheDocument(),
     );
   });
 

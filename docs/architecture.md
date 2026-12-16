@@ -10,6 +10,7 @@
 
 - `/login` renders `src/pages/login/Login.tsx`, which signs users in with email and password through Supabase Auth and returns them to `/` on success.
 - Search and Edit display the signed-in user's email through `src/components/auth/AccountIndicator.tsx`; signed-out visitors see a sign-in link. The indicator signs out the current browser session only.
+- `src/hooks/useSupabaseSession.ts` shares Supabase session state between account UI and URL ingestion. Search only opens URL ingestion for signed-in users; signed-out users are prompted to sign in.
 - `/signup` renders `src/pages/signup/SignUp.tsx`, which creates accounts with email and password through Supabase Auth. It validates matching passwords, routes users with an active session to `/`, and gives generic guidance for confirmation, sign-in, or password reset when no session is returned.
 - `/forgot-password` requests a reset email through Supabase Auth; `/reset-password` shows the password form only after a recovery event and reports invalid or expired links. A fresh link is required after reloading the reset page. Configure the app's `/reset-password` URL in Supabase Auth's allowed redirect URLs.
 - `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when an auth action is attempted without blocking public routes.

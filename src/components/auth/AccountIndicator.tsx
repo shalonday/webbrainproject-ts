@@ -1,8 +1,8 @@
 import { Alert, Box, Button, Chip, Stack, Tooltip } from "@mui/material";
-import { type MouseEvent, useEffect, useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { getSupabaseClient } from "../../utils/supabase";
+import { useSupabaseSession } from "../../hooks/useSupabaseSession";
 
 /**
  * Shows the current user's email or a sign-in link in the page corner.
@@ -10,43 +10,11 @@ import { getSupabaseClient } from "../../utils/supabase";
  * @returns The account indicator.
  */
 function AccountIndicator() {
-  const [clientResult] = useState(() => {
-    try {
-      return { client: getSupabaseClient(), initializationError: "" };
-    } catch (error) {
-      return {
-        client: null,
-        initializationError:
-          error instanceof Error
-            ? error.message
-            : "Unable to load account status.",
-      };
-    }
-  });
-  const [accountState, setAccountState] = useState(() => ({
-    email: null as string | null,
-    initializationError: clientResult.initializationError,
-    isInitialized: clientResult.client === null,
-  }));
+  const { client, initializationError, isInitialized, session } =
+    useSupabaseSession();
+  const email = session?.user.email ?? null;
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
-
-  useEffect(() => {
-    if (!clientResult.client) return;
-
-    const { data } = clientResult.client.auth.onAuthStateChange(
-      (event, session) => {
-        setAccountState((currentState) => ({
-          ...currentState,
-          email: session?.user.email ?? null,
-          isInitialized:
-            currentState.isInitialized || event === "INITIAL_SESSION",
-        }));
-      },
-    );
-
-    return () => data.subscription.unsubscribe();
-  }, [clientResult]);
 
   /**
    * Signs out of this browser session.
@@ -60,13 +28,11 @@ function AccountIndicator() {
     setIsSigningOut(true);
 
     try {
-      if (!clientResult.client) {
+      if (!client) {
         throw new Error("Supabase is not configured.");
       }
 
-      const { error } = await clientResult.client.auth.signOut({
-        scope: "local",
-      });
+      const { error } = await client.auth.signOut({ scope: "local" });
 
       if (error) {
         setSignOutError(error.message);
@@ -80,7 +46,7 @@ function AccountIndicator() {
     }
   }
 
-  if (!accountState.isInitialized) {
+  if (!isInitialized) {
     return null;
   }
 
@@ -94,14 +60,14 @@ function AccountIndicator() {
       }}
     >
       <Stack alignItems="flex-end" spacing={1}>
-        {accountState.email ? (
+        {email ? (
           <Stack alignItems="center" direction="row" spacing={1}>
             <Chip
-              aria-label={`Signed in as ${accountState.email}`}
-              label={"Signed in as " + accountState.email}
+              aria-label={`Signed in as ${email}`}
+              label={"Signed in as " + email}
               size="small"
               sx={{ maxWidth: { xs: 180, sm: 280 } }}
-              title={accountState.email}
+              title={email}
               variant="outlined"
             />
             <Button
@@ -114,11 +80,11 @@ function AccountIndicator() {
             </Button>
           </Stack>
         ) : (
-          <Tooltip title={accountState.initializationError}>
+          <Tooltip title={initializationError}>
             <Button
               aria-label={
-                accountState.initializationError
-                  ? `Sign in. ${accountState.initializationError}`
+                initializationError
+                  ? `Sign in. ${initializationError}`
                   : "Sign in"
               }
               component={RouterLink}
