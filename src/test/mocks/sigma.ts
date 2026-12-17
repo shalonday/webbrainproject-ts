@@ -70,15 +70,47 @@ class MockSigma {
     const attributes = this.graph.getNodeAttributes(nodeId);
 
     return {
+      size: typeof attributes.size === "number" ? attributes.size : 1,
       x: typeof attributes.x === "number" ? attributes.x : 0,
       y: typeof attributes.y === "number" ? attributes.y : 0,
     };
+  }
+
+  /**
+   * Preserves framed graph coordinates in the Sigma test double.
+   *
+   * @param point - Framed graph position.
+   * @returns The unmodified position.
+   */
+  framedGraphToViewport(point: { x: number; y: number }) {
+    return point;
+  }
+
+  /**
+   * Returns unscaled display sizes in the Sigma test double.
+   *
+   * @param size - Graph node size.
+   * @returns The unmodified size.
+   */
+  scaleSize(size: number) {
+    return size;
   }
 
   kill() {}
 
   on(event: string, handler: (...args: unknown[]) => void) {
     this.handlers[event] = handler;
+    return this;
+  }
+
+  /**
+   * Removes a registered event handler from the Sigma test double.
+   *
+   * @param event - Event name to clear.
+   * @returns The test double.
+   */
+  off(event: string) {
+    delete this.handlers[event];
     return this;
   }
 }
