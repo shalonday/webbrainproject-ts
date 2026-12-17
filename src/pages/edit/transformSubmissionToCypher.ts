@@ -1,7 +1,6 @@
 import type { Link, Tree, WBNode } from "../../types/types";
 
 type CypherRelationshipType = "IS_PREREQUISITE_TO" | "TEACHES";
-const ADDED_BY = "Web Brain Project";
 
 /**
  * Quotes a value as a Cypher string literal.
@@ -107,10 +106,11 @@ function createNodeMerges(
   url: WBNode,
   skills: WBNode[],
   variableNames: Map<string, string>,
+  addedBy: string,
 ): string[] {
   const lines = [
     `MERGE (url:URL {name: ${quote(url.name)}})`,
-    `ON CREATE SET url.uuid = randomUUID(), url.added_by = ${quote(ADDED_BY)}, url.date_added = datetime()`,
+    `ON CREATE SET url.uuid = randomUUID(), url.added_by = ${quote(addedBy)}, url.date_added = datetime()`,
   ];
 
   for (const skill of skills) {
@@ -122,7 +122,7 @@ function createNodeMerges(
     if (skill.uuid.startsWith("candidate-skill:")) {
       lines.push(
         `MERGE (${variable}:Skill {uuid: ${quote(crypto.randomUUID())}})`,
-        `ON CREATE SET ${variable}.name = ${quote(skill.name)}, ${variable}.added_by = ${quote(ADDED_BY)}, ${variable}.date_added = datetime()`,
+        `ON CREATE SET ${variable}.name = ${quote(skill.name)}, ${variable}.added_by = ${quote(addedBy)}, ${variable}.date_added = datetime()`,
       );
     }
     const assessmentUrlMerge = createAssessmentUrlMerge(skill, variable);
@@ -189,6 +189,7 @@ function createRelationshipMerges(
   links: Link[],
   nodesById: Map<string, WBNode>,
   variableNames: Map<string, string>,
+  addedBy: string,
 ): string[] {
   return links.map((link, index) => {
     const source = nodesById.get(link.source);
@@ -206,7 +207,7 @@ function createRelationshipMerges(
     const relationship = `relationship${index}`;
     const type = getRelationshipType(source, target);
     return `MERGE (${sourceVariable})-[${relationship}:${type}]->(${targetVariable})
-ON CREATE SET ${relationship}.uuid = randomUUID(), ${relationship}.added_by = ${quote(ADDED_BY)}, ${relationship}.date_added = datetime()`;
+ON CREATE SET ${relationship}.uuid = randomUUID(), ${relationship}.added_by = ${quote(addedBy)}, ${relationship}.date_added = datetime()`;
   });
 }
 
@@ -216,17 +217,22 @@ ON CREATE SET ${relationship}.uuid = randomUUID(), ${relationship}.added_by = ${
  * in a partially merged submission.
  *
  * @param tree - The reviewed URL and its prerequisite and objective skills.
+ * @param addedBy - Email address of the signed-in user submitting the graph.
  * @returns A standalone Cypher query for an administrator to review.
  */
-export function transformSubmissionToCypher(tree: Tree): string {
+export function transformSubmissionToCypher(tree: Tree, addedBy: string): string {
+  if (!addedBy.trim()) {
+    throw new Error("The submission requires a signed-in user's email.");
+  }
+
   const url = getSubmissionUrl(tree.nodes);
   const nodesById = indexNodes(tree.nodes);
   const skills = getSubmissionSkills(tree.nodes);
   const variableNames = createVariableNames(url, skills);
   const lines = [
     ...createExistingSkillMatches(skills, variableNames),
-    ...createNodeMerges(url, skills, variableNames),
-    ...createRelationshipMerges(tree.links, nodesById, variableNames),
+    ...createNodeMerges(url, skills, variableNames, addedBy),
+    ...createRelationshipMerges(tree.links, nodesById, variableNames, addedBy),
   ];
 
   return `${lines.join("\n")}\nRETURN url;`;

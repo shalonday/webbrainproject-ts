@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { createPerkAPIClient } from "../../api/perkClient";
+import AccountIndicator from "../../components/auth/AccountIndicator";
 import type { WBNode } from "../../types/types";
 import { RAGChatbot } from "./chatbot/RAGChatbot";
 import { BottomSheet } from "./components/BottomSheet";
@@ -150,6 +151,8 @@ function Search(): ReactNode {
 
   return (
     <Box sx={{ position: "relative", width: "100%", height: "100vh" }}>
+      <AccountIndicator />
+
       <Tooltip title="Open chatbot">
         <Fab
           aria-label="Open chatbot"

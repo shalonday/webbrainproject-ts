@@ -1,13 +1,32 @@
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BASE_URL } from "../../common-constants";
 import { server } from "../../test/setup";
 import type { AnalyzeResponse } from "../../types/types";
 import Edit from "./Edit";
+
+const { authListeners, onAuthStateChange, signOut, unsubscribe } = vi.hoisted(
+  () => ({
+    authListeners: [] as Array<
+      (event: AuthChangeEvent, session: Session | null) => void
+    >,
+    onAuthStateChange: vi.fn(),
+    signOut: vi.fn(),
+    unsubscribe: vi.fn(),
+  }),
+);
+
+vi.mock("../../utils/supabase", () => ({
+  /** Returns the mocked Supabase client used by this test. */
+  getSupabaseClient: () => ({
+    auth: { onAuthStateChange, signOut },
+  }),
+}));
 
 const sigmaInstances =
   (
@@ -34,6 +53,21 @@ const response: AnalyzeResponse = {
   ],
   title: "Lesson",
   url: "https://example.com/lesson",
+};
+
+const signedInSession: Session = {
+  access_token: "access-token",
+  expires_in: 3600,
+  refresh_token: "refresh-token",
+  token_type: "bearer",
+  user: {
+    id: "user-id",
+    app_metadata: {},
+    user_metadata: {},
+    aud: "authenticated",
+    created_at: "2026-01-01T00:00:00Z",
+    email: "learner@example.com",
+  },
 };
 
 /** Renders the edit route with analyzed skills. */
@@ -64,6 +98,21 @@ afterEach(() => {
   sigmaInstances.length = 0;
 });
 
+beforeEach(() => {
+  authListeners.length = 0;
+  onAuthStateChange.mockImplementation(
+    (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
+      authListeners.push(callback);
+      callback("INITIAL_SESSION", signedInSession);
+      return { data: { subscription: { unsubscribe } } };
+    },
+  );
+  signOut.mockImplementation(async () => {
+    authListeners.forEach((callback) => callback("SIGNED_OUT", null));
+    return { error: null };
+  });
+});
+
 describe("Edit skill interactions", () => {
   it("renames new skills without changing their graph IDs and retains added URLs", async () => {
     const user = userEvent.setup();
@@ -91,6 +140,21 @@ describe("Edit skill interactions", () => {
   });
 
   describe("Edit submission", () => {
+    it("disables submit and explains sign-in is required after signing out", async () => {
+      const user = userEvent.setup();
+      renderEdit();
+
+      await user.click(screen.getByRole("button", { name: /sign out/i }));
+
+      const submitButton = screen.getByRole("button", { name: "Submit" });
+      expect(submitButton).toBeDisabled();
+      await user.hover(submitButton.parentElement!);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "No user is currently signed in. Sign in to submit.",
+      );
+      expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    });
+
     it("sends the edited graph and prevents repeat submissions after success", async () => {
       const user = userEvent.setup();
       let query = "";
@@ -111,6 +175,9 @@ describe("Edit skill interactions", () => {
 
       expect(await screen.findByText("Submission sent for administrator review.")).toBeInTheDocument();
       expect(query).toContain('ON CREATE SET skill1.name = "Reviewed skill"');
+      expect(query).toContain('url.added_by = "learner@example.com"');
+      expect(query).toContain('skill1.added_by = "learner@example.com"');
+      expect(query).toContain('relationship0.added_by = "learner@example.com"');
       expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     });
 
