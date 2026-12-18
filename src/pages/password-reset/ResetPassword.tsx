@@ -13,7 +13,9 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
-import { getSupabaseClient } from "../../utils/supabase";
+import { getRecoverySupabaseClient } from "../../utils/supabase";
+
+const RECOVERY_CHECK_TIMEOUT_MS = 15_000;
 
 /**
  * Displays the form for setting a new password from a reset link.
@@ -23,6 +25,21 @@ import { getSupabaseClient } from "../../utils/supabase";
 function ResetPassword() {
   const { hash, search } = useLocation();
   const navigate = useNavigate();
+  const [initialCallback] = useState(() => {
+    const fragment = new URLSearchParams(hash.replace(/^#/, ""));
+    const query = new URLSearchParams(search);
+
+    return {
+      hasCallbackError: [fragment, query].some(
+        (params) =>
+          params.has("error") ||
+          params.has("error_code") ||
+          params.has("error_description"),
+      ),
+      hasRecoveryCallback:
+        fragment.has("access_token") && fragment.get("type") === "recovery",
+    };
+  });
   const [recoveryStatus, setRecoveryStatus] = useState<
     "checking" | "ready" | "invalid"
   >("checking");
@@ -33,16 +50,7 @@ function ResetPassword() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const fragment = new URLSearchParams(hash.replace(/^#/, ""));
-    const query = new URLSearchParams(search);
-    const hasCallbackError = [fragment, query].some(
-      (params) =>
-        params.has("error") ||
-        params.has("error_code") ||
-        params.has("error_description"),
-    );
-
-    if (hasCallbackError) {
+    if (initialCallback.hasCallbackError) {
       setRecoveryStatus("invalid");
       setRecoveryError("This reset link is invalid or has expired.");
       return;
@@ -50,37 +58,49 @@ function ResetPassword() {
 
     setRecoveryStatus("checking");
     setRecoveryError("");
-    const hasRecoveryCallback =
-      fragment.has("access_token") && fragment.get("type") === "recovery";
     let active = true;
+    const recoveryTimeout = window.setTimeout(() => {
+      if (active) {
+        setRecoveryStatus("invalid");
+        setRecoveryError("Unable to verify this reset link. Request a new one.");
+      }
+    }, RECOVERY_CHECK_TIMEOUT_MS);
 
     try {
-      const { auth } = getSupabaseClient();
-      const { data: { subscription } } = auth.onAuthStateChange(
-        (event, session) => {
-          if (!active) return;
-          if (event === "PASSWORD_RECOVERY" && session) {
-            setRecoveryStatus("ready");
-          } else if (event === "SIGNED_OUT") {
-            setRecoveryStatus("invalid");
-            setRecoveryError("Your recovery session has ended.");
-          } else if (event === "INITIAL_SESSION" && !hasRecoveryCallback) {
-            setRecoveryStatus("invalid");
-            setRecoveryError("Open a valid password reset link to continue.");
-          }
-        },
-      );
+      const { auth } = getRecoverySupabaseClient();
+      const {
+        data: { subscription },
+      } = auth.onAuthStateChange((event, session) => {
+        if (!active) return;
+        if (event === "PASSWORD_RECOVERY" && session) {
+          window.clearTimeout(recoveryTimeout);
+          setRecoveryStatus("ready");
+        } else if (event === "SIGNED_OUT") {
+          window.clearTimeout(recoveryTimeout);
+          setRecoveryStatus("invalid");
+          setRecoveryError("Your recovery session has ended.");
+        } else if (
+          event === "INITIAL_SESSION" &&
+          !initialCallback.hasRecoveryCallback
+        ) {
+          window.clearTimeout(recoveryTimeout);
+          setRecoveryStatus("invalid");
+          setRecoveryError("Open a valid password reset link to continue.");
+        }
+      });
 
       void auth
         .initialize()
         .then(({ error }) => {
           if (active && error) {
+            window.clearTimeout(recoveryTimeout);
             setRecoveryStatus("invalid");
             setRecoveryError(error.message);
           }
         })
         .catch((error: unknown) => {
           if (active) {
+            window.clearTimeout(recoveryTimeout);
             setRecoveryStatus("invalid");
             setRecoveryError(
               error instanceof Error
@@ -92,15 +112,17 @@ function ResetPassword() {
 
       return () => {
         active = false;
+        window.clearTimeout(recoveryTimeout);
         subscription.unsubscribe();
       };
     } catch (error) {
+      window.clearTimeout(recoveryTimeout);
       setRecoveryStatus("invalid");
       setRecoveryError(
         error instanceof Error ? error.message : "Unable to verify reset link.",
       );
     }
-  }, [hash, search]);
+  }, [initialCallback]);
 
   /**
    * Updates the password for the user authenticated by the reset link.
@@ -121,14 +143,24 @@ function ResetPassword() {
     setIsSubmitting(true);
 
     try {
-      const { error } = await getSupabaseClient().auth.updateUser({ password });
+      const { auth } = getRecoverySupabaseClient();
+      const { error } = await auth.updateUser({ password });
 
       if (error) {
         setErrorMessage(error.message);
         return;
       }
 
-      navigate("/", { replace: true });
+      const { error: signOutError } = await auth.signOut({ scope: "local" });
+      if (signOutError) {
+        setRecoveryStatus("invalid");
+        setRecoveryError(
+          `Your password was updated, but the recovery session could not be closed: ${signOutError.message}`,
+        );
+        return;
+      }
+
+      navigate("/login", { replace: true });
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -200,7 +232,9 @@ function ResetPassword() {
                     value={confirmPassword}
                   />
 
-                  {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
+                  {errorMessage && (
+                    <Alert severity="error">{errorMessage}</Alert>
+                  )}
 
                   <Button
                     disabled={isSubmitting}
@@ -223,7 +257,11 @@ function ResetPassword() {
             )}
             <Typography align="center" color="text.secondary" variant="body2">
               Need another reset link?{" "}
-              <Link component={RouterLink} to="/forgot-password" underline="hover">
+              <Link
+                component={RouterLink}
+                to="/forgot-password"
+                underline="hover"
+              >
                 Request one
               </Link>
             </Typography>

@@ -13,7 +13,7 @@
 - `src/hooks/useSupabaseSession.ts` shares Supabase session state between account UI and URL ingestion. Search only opens URL ingestion for signed-in users; signed-out users are prompted to sign in.
 - Edit's Submit action is disabled when no user is signed in and explains the requirement in a tooltip. The frontend supplies the user's email for `added_by`.
 - `/signup` renders `src/pages/signup/SignUp.tsx`, which creates accounts with email and password through Supabase Auth. It validates matching passwords, routes users with an active session to `/`, and gives generic guidance for confirmation, sign-in, or password reset when no session is returned.
-- `/forgot-password` requests a reset email through Supabase Auth; `/reset-password` shows the password form only after a recovery event and reports invalid or expired links. A fresh link is required after reloading the reset page. Configure the app's `/reset-password` URL in Supabase Auth's allowed redirect URLs.
+- `/forgot-password` requests a reset email through Supabase Auth; `/reset-password` processes recovery in a dedicated, in-memory Supabase client, shows the password form only after a recovery event, and clears that recovery session after updating the password before routing to `/login`. Recovery sessions are not persisted or shared with the regular app client. Configure the app's `/reset-password` URL in Supabase Auth's allowed redirect URLs.
 - `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when an auth action is attempted without blocking public routes.
 - Routes are not currently protected.
 

@@ -1,24 +1,48 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ResetPassword from "./ResetPassword";
 
-const { initialize, onAuthStateChange, unsubscribe, updateUser } = vi.hoisted(() => ({
+const {
+  getRecoverySupabaseClient,
+  getSupabaseClient,
+  initialize,
+  onAuthStateChange,
+  signOut,
+  unsubscribe,
+  updateUser,
+} = vi.hoisted(() => ({
+  getRecoverySupabaseClient: vi.fn(),
+  getSupabaseClient: vi.fn(),
   initialize: vi.fn(),
   onAuthStateChange: vi.fn(),
+  signOut: vi.fn(),
   unsubscribe: vi.fn(),
   updateUser: vi.fn(),
 }));
 
 vi.mock("../../utils/supabase", () => ({
-  /** Returns the mocked Supabase client used by this test. */
-  getSupabaseClient: () => ({
-    auth: { initialize, onAuthStateChange, updateUser },
-  }),
+  getRecoverySupabaseClient,
+  getSupabaseClient,
 }));
+
+/**
+ * Simulates the auth library removing the callback fragment.
+ *
+ * @returns A button that removes the reset callback from the current URL.
+ */
+function ClearResetFragment() {
+  const navigate = useNavigate();
+
+  return (
+    <button onClick={() => navigate("/reset-password")} type="button">
+      Clear reset fragment
+    </button>
+  );
+}
 
 /**
  * Renders the password-reset page with a search destination.
@@ -29,8 +53,17 @@ function renderResetPassword(path = "/reset-password") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route
+          path="/reset-password"
+          element={
+            <>
+              <ResetPassword />
+              <ClearResetFragment />
+            </>
+          }
+        />
         <Route path="/forgot-password" element={<div>Request reset link</div>} />
+        <Route path="/login" element={<div>Sign in</div>} />
         <Route path="/" element={<div>Search page</div>} />
       </Routes>
     </MemoryRouter>,
@@ -51,10 +84,16 @@ const recoverySession: Session = {
   },
 };
 
+const recoveryLinkPath = "/reset-password#access_token=token&type=recovery";
+
 describe("ResetPassword", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     initialize.mockResolvedValue({ error: null });
+    signOut.mockResolvedValue({ error: null });
+    getRecoverySupabaseClient.mockReturnValue({
+      auth: { initialize, onAuthStateChange, signOut, updateUser },
+    });
     onAuthStateChange.mockImplementation(
       (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
         callback("PASSWORD_RECOVERY", recoverySession);
@@ -75,6 +114,7 @@ describe("ResetPassword", () => {
     expect(screen.queryByLabelText(/^new password/i)).not.toBeInTheDocument();
     expect(updateUser).not.toHaveBeenCalled();
     expect(onAuthStateChange).not.toHaveBeenCalled();
+    expect(getSupabaseClient).not.toHaveBeenCalled();
     await user.click(screen.getByRole("link", { name: /request one/i }));
     expect(screen.getByText("Request reset link")).toBeInTheDocument();
   });
@@ -86,7 +126,7 @@ describe("ResetPassword", () => {
         return { data: { subscription: { unsubscribe } } };
       },
     );
-    renderResetPassword();
+    renderResetPassword("/reset-password");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Open a valid password reset link to continue.",
@@ -96,6 +136,7 @@ describe("ResetPassword", () => {
   });
 
   it("waits for the recovery event even when an initial session arrives first", async () => {
+    const user = userEvent.setup();
     let callback: ((event: AuthChangeEvent, session: Session | null) => void) | undefined;
     onAuthStateChange.mockImplementation(
       (listener: (event: AuthChangeEvent, session: Session | null) => void) => {
@@ -104,12 +145,12 @@ describe("ResetPassword", () => {
         return { data: { subscription: { unsubscribe } } };
       },
     );
-    const { unmount } = renderResetPassword(
-      "/reset-password#access_token=token&type=recovery",
-    );
+    const { unmount } = renderResetPassword(recoveryLinkPath);
 
     expect(screen.getByRole("status")).toHaveTextContent("Checking");
     expect(screen.queryByLabelText(/^new password/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear reset fragment" }));
+    expect(onAuthStateChange).toHaveBeenCalledTimes(1);
     act(() => callback?.("PASSWORD_RECOVERY", recoverySession));
     expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument();
     act(() => callback?.("SIGNED_OUT", null));
@@ -125,7 +166,7 @@ describe("ResetPassword", () => {
     onAuthStateChange.mockReturnValue({
       data: { subscription: { unsubscribe } },
     });
-    renderResetPassword("/reset-password#access_token=token&type=recovery");
+    renderResetPassword(recoveryLinkPath);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Unable to verify recovery session.",
@@ -133,10 +174,10 @@ describe("ResetPassword", () => {
     expect(screen.queryByLabelText(/^new password/i)).not.toBeInTheDocument();
   });
 
-  it("updates the password and returns to search", async () => {
+  it("updates the password, clears recovery, and returns to sign in", async () => {
     const user = userEvent.setup();
     updateUser.mockResolvedValue({ error: null });
-    renderResetPassword();
+    renderResetPassword(recoveryLinkPath);
 
     await user.type(screen.getByLabelText(/^new password/i), "secure-password");
     await user.type(
@@ -146,12 +187,15 @@ describe("ResetPassword", () => {
     await user.click(screen.getByRole("button", { name: /update password/i }));
 
     expect(updateUser).toHaveBeenCalledWith({ password: "secure-password" });
-    expect(await screen.findByText("Search page")).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(getRecoverySupabaseClient).toHaveBeenCalled();
+    expect(getSupabaseClient).not.toHaveBeenCalled();
+    expect(await screen.findByText("Sign in")).toBeInTheDocument();
   });
 
   it("rejects mismatched passwords without calling Supabase", async () => {
     const user = userEvent.setup();
-    renderResetPassword();
+    renderResetPassword(recoveryLinkPath);
 
     await user.type(screen.getByLabelText(/^new password/i), "secure-password");
     await user.type(
@@ -171,7 +215,7 @@ describe("ResetPassword", () => {
     updateUser.mockResolvedValue({
       error: { message: "Auth session missing" },
     });
-    renderResetPassword();
+    renderResetPassword(recoveryLinkPath);
 
     await user.type(screen.getByLabelText(/^new password/i), "secure-password");
     await user.type(
