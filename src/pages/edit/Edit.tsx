@@ -6,7 +6,15 @@ import { Navigate, useLocation } from "react-router-dom";
 import { createPerkAPIClient } from "../../api/perkClient";
 import AccountIndicator from "../../components/auth/AccountIndicator";
 import { useSupabaseSession } from "../../hooks/useSupabaseSession";
-import type { AnalyzedSkill, AnalyzeResponse, WBNode } from "../../types/types";
+import type {
+  AnalyzedSkill,
+  AnalyzeResponse,
+  Link,
+  WBNode,
+} from "../../types/types";
+import AddSkillDialog, {
+  type SkillRelationship,
+} from "./AddSkillDialog";
 import { createAnalyzeResponseTree } from "./createAnalyzeResponseTree";
 import EditSigmaGraph from "./EditSigmaGraph";
 import EditSkillDialog from "./EditSkillDialog";
@@ -114,16 +122,27 @@ function EditContent({
     createAnalyzeResponseTree(analyzeResponse),
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [skillRelationshipToAdd, setSkillRelationshipToAdd] =
+    useState<SkillRelationship | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submissionOutcome, setSubmissionOutcome] =
     useState<"executed" | "sent_for_review" | null>(null);
   const selectedNode = tree.nodes.find((node) => node.uuid === selectedNodeId);
   const isNewSkill = selectedNode?.uuid.startsWith("candidate-skill:") ?? false;
+  const isEditing = Boolean(selectedNode || skillRelationshipToAdd);
+  const isEditLocked = isSubmitting || Boolean(submissionOutcome);
 
   /** Sends the reviewed graph to the administrator. */
   async function handleSubmit() {
-    if (!addedBy || !accessToken || isSubmitting || submissionOutcome) return;
+    if (
+      !addedBy ||
+      !accessToken ||
+      isSubmitting ||
+      submissionOutcome ||
+      isEditing
+    )
+      return;
     setIsSubmitting(true);
     setSubmitError("");
     try {
@@ -152,11 +171,58 @@ function EditContent({
    * @param updatedNode - The edited skill.
    */
   function saveSkill(updatedNode: WBNode) {
+    if (isEditLocked) return;
     setTree((currentTree) => ({
       ...currentTree,
       nodes: currentTree.nodes.map((node) =>
         node.uuid === updatedNode.uuid ? updatedNode : node,
       ),
+    }));
+    setSelectedNodeId(null);
+  }
+
+  /**
+   * Adds a skill and connects it to the analyzed URL in the chosen direction.
+   *
+   * @param node - The skill node to add.
+   */
+  function addSkill(node: WBNode) {
+    if (isEditLocked || !skillRelationshipToAdd) return;
+    setTree((currentTree) => {
+      const urlNode = currentTree.nodes.find(
+        (candidate) => candidate.type === "url",
+      );
+      if (!urlNode) {
+        throw new Error("An edit tree requires an analyzed URL node");
+      }
+
+      const link: Link = {
+        source:
+          skillRelationshipToAdd === "prerequisite" ? node.uuid : urlNode.uuid,
+        target:
+          skillRelationshipToAdd === "prerequisite" ? urlNode.uuid : node.uuid,
+        uuid: crypto.randomUUID(),
+      };
+      return {
+        ...currentTree,
+        links: [...currentTree.links, link],
+        nodes: [...currentTree.nodes, node],
+      };
+    });
+    setSkillRelationshipToAdd(null);
+  }
+
+  /** Removes a skill and all relationships that reference it. */
+  function deleteSelectedSkill() {
+    if (isEditLocked || !selectedNode) return;
+    const deletedNodeId = selectedNode.uuid;
+    setTree((currentTree) => ({
+      ...currentTree,
+      links: currentTree.links.filter(
+        (link) =>
+          link.source !== deletedNodeId && link.target !== deletedNodeId,
+      ),
+      nodes: currentTree.nodes.filter((node) => node.uuid !== deletedNodeId),
     }));
     setSelectedNodeId(null);
   }
@@ -192,6 +258,22 @@ function EditContent({
         }}
       >
         <Box sx={{ minWidth: 0 }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 1 }}>
+            <Button
+              disabled={isEditLocked}
+              onClick={() => setSkillRelationshipToAdd("prerequisite")}
+              variant="outlined"
+            >
+              Add prerequisite skill
+            </Button>
+            <Button
+              disabled={isEditLocked}
+              onClick={() => setSkillRelationshipToAdd("objective")}
+              variant="outlined"
+            >
+              Add objective skill
+            </Button>
+          </Box>
           <EditSigmaGraph
             onSkillClick={(nodeId) => {
               if (!isSubmitting && !submissionOutcome)
@@ -232,10 +314,23 @@ function EditContent({
       </Box>
       {selectedNode && (
         <EditSkillDialog
+          disabled={isEditLocked}
           isNewSkill={isNewSkill}
           node={selectedNode}
           onClose={() => setSelectedNodeId(null)}
+          onDelete={deleteSelectedSkill}
           onSave={saveSkill}
+        />
+      )}
+      {skillRelationshipToAdd && (
+        <AddSkillDialog
+          disabled={isEditLocked}
+          existingSkillNames={tree.nodes
+            .filter((node) => node.type === "skill")
+            .map((node) => node.name)}
+          onClose={() => setSkillRelationshipToAdd(null)}
+          onSave={addSkill}
+          relationship={skillRelationshipToAdd}
         />
       )}
       {submitError && <Alert severity="error">{submitError}</Alert>}
@@ -260,8 +355,10 @@ function EditContent({
         <Button variant="outlined">Cancel</Button>
         <Tooltip
           title={
-            addedBy && accessToken
-              ? ""
+            isEditing
+              ? "Save or cancel skill editing before submitting."
+              : addedBy && accessToken
+                ? ""
               : session
                 ? addedBy
                   ? "Your sign-in session is unavailable. Sign in again to submit."
@@ -272,7 +369,11 @@ function EditContent({
           <span>
             <Button
               disabled={
-                !addedBy || !accessToken || isSubmitting || !!submissionOutcome
+                !addedBy ||
+                !accessToken ||
+                isSubmitting ||
+                !!submissionOutcome ||
+                isEditing
               }
               onClick={handleSubmit}
               variant="contained"
