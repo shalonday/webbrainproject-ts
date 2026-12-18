@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BASE_URL } from "../../common-constants";
 import { server } from "../../test/setup";
-import type { AnalyzeResponse } from "../../types/types";
+import type { AnalyzeResponse, Tree } from "../../types/types";
 import Edit from "./Edit";
 
 const { authListeners, onAuthStateChange, signOut, unsubscribe } = vi.hoisted(
@@ -157,11 +157,13 @@ describe("Edit skill interactions", () => {
 
     it("sends the edited graph and prevents repeat submissions after success", async () => {
       const user = userEvent.setup();
-      let query = "";
+      let submittedBody: { tree: Tree; addedBy: string } | undefined;
       server.use(
         http.post(`${BASE_URL}/ingest/submit`, async ({ request }) => {
-          const body = (await request.json()) as { query: string };
-          query = body.query;
+          submittedBody = (await request.json()) as {
+            tree: Tree;
+            addedBy: string;
+          };
           return HttpResponse.json({ message: "sent" });
         }),
       );
@@ -174,10 +176,14 @@ describe("Edit skill interactions", () => {
       await user.click(screen.getByRole("button", { name: "Submit" }));
 
       expect(await screen.findByText("Submission sent for administrator review.")).toBeInTheDocument();
-      expect(query).toContain('ON CREATE SET skill1.name = "Reviewed skill"');
-      expect(query).toContain('url.added_by = "learner@example.com"');
-      expect(query).toContain('skill1.added_by = "learner@example.com"');
-      expect(query).toContain('relationship0.added_by = "learner@example.com"');
+      expect(submittedBody?.addedBy).toBe("learner@example.com");
+      expect(submittedBody?.tree.nodes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: "skill", name: "Reviewed skill" }),
+          expect.objectContaining({ type: "url", name: response.url }),
+        ]),
+      );
+      expect(submittedBody?.tree.links).toHaveLength(2);
       expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     });
 

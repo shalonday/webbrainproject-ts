@@ -7,6 +7,7 @@ import type {
   ChatRequest,
   ChatResponse,
   SearchResult,
+  Tree,
 } from "../types/types";
 /**
  * API client for Perk API integration
@@ -76,12 +77,13 @@ export class PerkAPIClient {
   }
 
   /**
-   * Sends a reviewed Cypher proposal for administrator review.
+   * Sends a reviewed graph for administrator review.
    *
-   * @param query - Standalone Cypher query.
+   * @param tree - Reviewed URL, skills and relationships.
+   * @param addedBy - Email of the submitting user.
    */
-  async submitIngestion(query: string): Promise<void> {
-    await this.client.post("/ingest/submit", { query });
+  async submitIngestion(tree: Tree, addedBy: string): Promise<void> {
+    await this.client.post("/ingest/submit", { tree, addedBy });
   }
 }
 

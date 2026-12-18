@@ -10,7 +10,6 @@ import type { AnalyzedSkill, AnalyzeResponse, WBNode } from "../../types/types";
 import { createAnalyzeResponseTree } from "./createAnalyzeResponseTree";
 import EditSigmaGraph from "./EditSigmaGraph";
 import EditSkillDialog from "./EditSkillDialog";
-import { transformSubmissionToCypher } from "./transformSubmissionToCypher";
 
 /**
  * Checks whether a value has the shape of an analyzed skill.
@@ -126,8 +125,7 @@ function EditContent({
     setIsSubmitting(true);
     setSubmitError("");
     try {
-      const query = transformSubmissionToCypher(tree, addedBy);
-      await createPerkAPIClient().submitIngestion(query);
+      await createPerkAPIClient().submitIngestion(tree, addedBy);
       setSubmitted(true);
     } catch (error) {
       setSubmitError(
