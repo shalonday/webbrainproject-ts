@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -47,5 +48,26 @@ describe("App component", () => {
       /search for a skill or url/i,
     );
     expect(searchInput).toBeInTheDocument();
+  });
+
+  it("navigates to the login page from the Search page", async () => {
+    window.history.pushState({}, "", "/");
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole("link", { name: /sign in/i }));
+
+    expect(
+      await screen.findByRole("heading", { name: /web brain project/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders the login page at /login", async () => {
+    window.history.pushState({}, "", "/login");
+    renderApp();
+
+    expect(
+      await screen.findByRole("heading", { name: /web brain project/i }),
+    ).toBeInTheDocument();
   });
 });

@@ -10,6 +10,11 @@ import { createSearchSigmaGraph } from "./sigma/createSigmaGraph";
 
 type SigmaChartProps = GraphRendererProps;
 
+const PULSE_DURATION_MS = 1500;
+const PULSE_EXPANSION_PX = 18;
+const PULSE_GAP_PX = 4;
+const PULSE_STROKE_COLOR = "#1976d2";
+
 const SIGMA_SETTINGS = {
   defaultEdgeType: "arrow",
   defaultNodeType: "circle",
@@ -58,6 +63,7 @@ function SigmaChart({
   markedForStudyNodeIds = [],
 }: SigmaChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pulseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sigmaGraph = useMemo(
     () =>
       createSearchSigmaGraph({
@@ -81,9 +87,14 @@ function SigmaChart({
       tree,
     ],
   );
+  const currentNodeId = currentNode?.uuid ?? null;
+  const isPathActive = Boolean(
+    pathTree?.nodes?.length && currentNodeId && sigmaGraph.hasNode(currentNodeId),
+  );
 
   useEffect(() => {
     const container = containerRef.current;
+    const pulseCanvas = pulseCanvasRef.current;
 
     if (!container) {
       return;
@@ -95,6 +106,100 @@ function SigmaChart({
       onNodeClick(node);
     });
 
+    let animationFrameId: number | null = null;
+    let drawStaticPulse: (() => void) | null = null;
+
+    if (isPathActive && currentNodeId) {
+      if (!pulseCanvas) {
+        renderer.kill();
+        throw new Error("Current-node pulse canvas is unavailable.");
+      }
+
+      const context = pulseCanvas.getContext("2d");
+
+      if (!context) {
+        renderer.kill();
+        throw new Error("Unable to create the current-node pulse canvas context.");
+      }
+
+      /**
+       * Draws the current node's expanding ring without changing the node itself.
+       *
+       * @param progress - Pulse progress between zero and one.
+       */
+      const drawPulse = (progress: number): void => {
+        const bounds = pulseCanvas.getBoundingClientRect();
+        const pixelRatio = window.devicePixelRatio || 1;
+        const width = Math.round(bounds.width * pixelRatio);
+        const height = Math.round(bounds.height * pixelRatio);
+
+        if (pulseCanvas.width !== width || pulseCanvas.height !== height) {
+          pulseCanvas.width = width;
+          pulseCanvas.height = height;
+          context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        }
+
+        context.clearRect(0, 0, bounds.width, bounds.height);
+
+        const node = renderer.getNodeDisplayData(currentNodeId);
+
+        if (!node) {
+          return;
+        }
+
+        // Display data is already normalized, so use the framed conversion.
+        const position = renderer.framedGraphToViewport({
+          x: node.x,
+          y: node.y,
+        });
+        const nodeRadius = renderer.scaleSize(node.size);
+
+        context.beginPath();
+        context.arc(
+          position.x,
+          position.y,
+          nodeRadius + PULSE_GAP_PX + progress * PULSE_EXPANSION_PX,
+          0,
+          Math.PI * 2,
+        );
+        context.strokeStyle = PULSE_STROKE_COLOR;
+        context.lineWidth = 2;
+        context.globalAlpha = 1 - progress;
+        context.stroke();
+        context.globalAlpha = 1;
+      };
+
+      const prefersReducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+
+      if (prefersReducedMotion) {
+        /**
+         * Redraws a steady ring after Sigma updates its camera or viewport.
+         */
+        drawStaticPulse = function drawStaticCurrentNodePulse(): void {
+          drawPulse(0);
+        };
+        drawStaticPulse();
+        renderer.on("afterRender", drawStaticPulse);
+      } else {
+        const startedAt = performance.now();
+        /**
+         * Advances the ring animation using the browser's animation clock.
+         *
+         * @param timestamp - Current animation frame timestamp.
+         */
+        const animatePulse = (timestamp: number): void => {
+          const progress =
+            ((timestamp - startedAt) % PULSE_DURATION_MS) / PULSE_DURATION_MS;
+          drawPulse(progress);
+          animationFrameId = window.requestAnimationFrame(animatePulse);
+        };
+
+        animationFrameId = window.requestAnimationFrame(animatePulse);
+      }
+    }
+
     if (initialFocusNodeId && sigmaGraph.hasNode(initialFocusNodeId)) {
       const newCameraState = getCameraStateToFitViewportToNodes(
         renderer as unknown as Sigma<Attributes, Attributes, Attributes>,
@@ -104,9 +209,25 @@ function SigmaChart({
     }
 
     return () => {
+      if (animationFrameId !== null) {
+        window.cancelAnimationFrame(animationFrameId);
+      }
+      if (drawStaticPulse) {
+        renderer.off("afterRender", drawStaticPulse);
+      }
+      const context = pulseCanvas?.getContext("2d");
+      if (pulseCanvas && context) {
+        context.clearRect(0, 0, pulseCanvas.width, pulseCanvas.height);
+      }
       renderer.kill();
     };
-  }, [initialFocusNodeId, onNodeClick, sigmaGraph]);
+  }, [
+    currentNodeId,
+    initialFocusNodeId,
+    isPathActive,
+    onNodeClick,
+    sigmaGraph,
+  ]);
 
   return (
     <div
@@ -119,6 +240,19 @@ function SigmaChart({
       }}
     >
       <div ref={containerRef} style={{ height: "100%", width: "100%" }} />
+      <canvas
+        aria-hidden="true"
+        ref={pulseCanvasRef}
+        style={{
+          height: "100%",
+          left: 0,
+          pointerEvents: "none",
+          position: "absolute",
+          top: 0,
+          width: "100%",
+          zIndex: 1,
+        }}
+      />
 
       <div
         aria-hidden="true"

@@ -24,12 +24,88 @@ const TREE: Tree = {
   ],
 };
 
+/**
+ * Creates the minimal canvas context methods used by SigmaChart tests.
+ *
+ * @returns A mock 2D canvas context.
+ */
+function createMockCanvasContext(): CanvasRenderingContext2D {
+  return {
+    arc: vi.fn(),
+    beginPath: vi.fn(),
+    clearRect: vi.fn(),
+    setTransform: vi.fn(),
+    stroke: vi.fn(),
+  } as unknown as CanvasRenderingContext2D;
+}
+
 afterEach(() => {
   sigmaInstances.length = 0;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("SigmaChart", () => {
+  it("draws and cleans up an outward pulse around the current path node", () => {
+    let scheduledFrame: FrameRequestCallback | undefined;
+    const requestAnimationFrameMock = vi.fn(
+      (callback: FrameRequestCallback) => {
+        scheduledFrame = callback;
+        return 1;
+      },
+    );
+    const cancelAnimationFrameMock = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", requestAnimationFrameMock);
+    vi.stubGlobal("cancelAnimationFrame", cancelAnimationFrameMock);
+
+    const canvasContext = createMockCanvasContext();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      canvasContext,
+    );
+    vi.spyOn(
+      HTMLCanvasElement.prototype,
+      "getBoundingClientRect",
+    ).mockReturnValue({
+      bottom: 600,
+      height: 600,
+      left: 0,
+      right: 800,
+      top: 0,
+      width: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+
+    const { unmount } = render(
+      <SigmaChart
+        currentNode={TREE.nodes[0]}
+        pathTree={TREE}
+        tree={TREE}
+      />,
+    );
+
+    expect(requestAnimationFrameMock).toHaveBeenCalledOnce();
+    scheduledFrame?.(1750);
+    expect(canvasContext.arc).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.any(Number),
+      23,
+      0,
+      Math.PI * 2,
+    );
+    expect(canvasContext.stroke).toHaveBeenCalledOnce();
+
+    unmount();
+    expect(cancelAnimationFrameMock).toHaveBeenCalledWith(1);
+  });
+
   it("exposes renderer-neutral node and edge markers", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      createMockCanvasContext(),
+    );
+
     render(
       <SigmaChart
         currentNode={TREE.nodes[0]}

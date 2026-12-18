@@ -6,6 +6,17 @@
 - State for the universal graph comes from the `SkillTreesContext` (tree + loading flag).
 - Tests: Vitest + Testing Library + MSW.
 
+## Authentication
+
+- `/login` renders `src/pages/login/Login.tsx`, which signs users in with email and password through Supabase Auth and returns them to `/` on success.
+- Search and Edit display the signed-in user's email through `src/components/auth/AccountIndicator.tsx`; signed-out visitors see a sign-in link. The indicator signs out the current browser session only.
+- `src/hooks/useSupabaseSession.ts` shares Supabase session state between account UI and URL ingestion. Search only opens URL ingestion for signed-in users; signed-out users are prompted to sign in.
+- Edit's Submit action is disabled when no user is signed in and explains the requirement in a tooltip. The frontend supplies the user's email for `added_by`.
+- `/signup` renders `src/pages/signup/SignUp.tsx`, which creates accounts with email and password through Supabase Auth. It validates matching passwords, routes users with an active session to `/`, and gives generic guidance for confirmation, sign-in, or password reset when no session is returned.
+- `/forgot-password` requests a reset email through Supabase Auth; `/reset-password` shows the password form only after a recovery event and reports invalid or expired links. A fresh link is required after reloading the reset page. Configure the app's `/reset-password` URL in Supabase Auth's allowed redirect URLs.
+- `src/utils/supabase.ts` lazily initializes the browser client from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; missing configuration is reported when an auth action is attempted without blocking public routes.
+- Routes are not currently protected.
+
 ## Search page responsibilities
 
 - `useSearchPageState`: page orchestrator. Manages search term/results/selection, pulls the universal tree from context, computes highlighted nodes, and hands the selected result ID to the navigator.
@@ -13,7 +24,7 @@
 - Render layer: `Search.tsx` remains thin, wiring the two hooks into UI (cards, buttons, list) and passing state to `SearchPageChart`.
 - Flow (high level): user types → confirms search → selects a result → `useSearchPageState` sends `selectedResultId` to `useLearningPathNavigator` → path is fetched and stored → `Search.tsx` renders path list + passes highlighting to the chart.
 - Content ingestion: `SearchInput` collects the URL and passes it through `BottomSheet` to `Search.tsx`, which owns the API request. When both prerequisite and objective string lists are non-empty, `Search.tsx` navigates to `/edit` with the `AnalyzeResponse` in router state; request errors propagate back to the dialog for display. `Edit.tsx` reads the route state and redirects to Search when it is missing or invalid.
-- The edit page owns an in-memory analyzed tree. Clicking a skill opens `EditSkillDialog`, which permits renaming new skills and appending assessment URLs; existing graph IDs and links remain stable. Submit builds a standalone Cypher proposal in `transformSubmissionToCypher.ts` and sends it to the Perk API for email delivery and manual administrator review; it does not execute the query.
+- The edit page owns an in-memory analyzed tree. Users can add prerequisite/objective skills with assessment URLs, edit existing skills, and delete skills with their incident links. The analyzed URL is the graph anchor. Submit sends the graph and email to Perk API, which validates them and builds a standalone Cypher proposal for email delivery and manual administrator review; it does not execute the query.
 
 ## Graph visualization
 

@@ -1,9 +1,21 @@
 import AddLinkIcon from "@mui/icons-material/AddLink";
 import SearchIcon from "@mui/icons-material/Search";
-import { Box, IconButton, InputAdornment, TextField } from "@mui/material";
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  InputAdornment,
+  TextField,
+} from "@mui/material";
 import type { KeyboardEvent } from "react";
 import { useMemo, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 
+import { useSupabaseSession } from "../../../hooks/useSupabaseSession";
 import { ContentIngestionDialog } from "./ContentIngestionDialog";
 
 interface SearchInputProps {
@@ -48,8 +60,22 @@ export function SearchInput({
   onSearchSubmit,
 }: SearchInputProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isSignInDialogOpen, setIsSignInDialogOpen] = useState(false);
+  const { isInitialized, session } = useSupabaseSession();
   const isSearchActive = useMemo(() => value.trim().length > 0, [value]);
   const hasPrefilledUrl = useMemo(() => looksLikeUrl(value), [value]);
+
+  /**
+   * Opens URL ingestion for signed-in users and prompts others to sign in.
+   */
+  function handleAddUrlClick() {
+    if (!session) {
+      setIsSignInDialogOpen(true);
+      return;
+    }
+
+    setIsDialogOpen(true);
+  }
 
   return (
     <>
@@ -82,7 +108,8 @@ export function SearchInput({
                 <IconButton
                   aria-label="Add URL"
                   color="primary"
-                  onClick={() => setIsDialogOpen(true)}
+                  disabled={!isInitialized}
+                  onClick={handleAddUrlClick}
                   size="small"
                   sx={{
                     width: 32,
@@ -110,6 +137,21 @@ export function SearchInput({
         onSubmit={onAnalyzeUrl}
         open={isDialogOpen}
       />
+      <Dialog
+        open={isSignInDialogOpen}
+        onClose={() => setIsSignInDialogOpen(false)}
+      >
+        <DialogTitle>Sign in required</DialogTitle>
+        <DialogContent>
+          You need to sign in before you can add a URL.
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setIsSignInDialogOpen(false)}>Cancel</Button>
+          <Button component={RouterLink} to="/login" variant="contained">
+            Sign in
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }

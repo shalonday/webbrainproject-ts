@@ -19,6 +19,8 @@ export interface Tree {
   links: Link[];
 }
 
+export type IngestionSubmissionOutcome = "executed" | "sent_for_review";
+
 // ========================================
 // Chatbot-related type definitions
 // ========================================
