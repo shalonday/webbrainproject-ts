@@ -1,51 +1,23 @@
 import {
-  Box,
   Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  List,
-  ListItem,
-  ListItemText,
   TextField,
 } from "@mui/material";
 import { useState } from "react";
 
 import type { WBNode } from "../../types/types";
+import SkillAssessmentUrls from "./SkillAssessmentUrls";
 
 interface EditSkillDialogProps {
+  disabled: boolean;
   isNewSkill: boolean;
   node: WBNode;
   onClose: () => void;
+  onDelete: () => void;
   onSave: (node: WBNode) => void;
-}
-
-/**
- * Returns a validation message for an assessment URL, if any.
- *
- * @param url - The trimmed URL to validate.
- * @param existingUrls - URLs already attached to the skill.
- * @returns A validation message, or null when the URL is valid and new.
- */
-function getAssessmentUrlError(
-  url: string,
-  existingUrls: string[],
-): string | null {
-  try {
-    const parsedUrl = new URL(url);
-    if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-      return "Enter a valid HTTP or HTTPS URL.";
-    }
-  } catch {
-    return "Enter a valid HTTP or HTTPS URL.";
-  }
-
-  if (existingUrls.includes(url)) {
-    return "This assessment URL has already been added.";
-  }
-
-  return null;
 }
 
 /**
@@ -77,31 +49,18 @@ function createUpdatedSkillNode(
  * @returns The skill editor dialog.
  */
 function EditSkillDialog({
+  disabled,
   isNewSkill,
   node,
   onClose,
+  onDelete,
   onSave,
 }: EditSkillDialogProps) {
   const [name, setName] = useState(node.name);
   const [assessmentUrls, setAssessmentUrls] = useState(
     node.assessmentUrls ?? [],
   );
-  const [url, setUrl] = useState("");
-  const [urlError, setUrlError] = useState("");
-
-  /** Validates and appends the pending URL. */
-  function addUrl() {
-    const trimmedUrl = url.trim();
-    const validationError = getAssessmentUrlError(trimmedUrl, assessmentUrls);
-    if (validationError) {
-      setUrlError(validationError);
-      return;
-    }
-
-    setAssessmentUrls([...assessmentUrls, trimmedUrl]);
-    setUrl("");
-    setUrlError("");
-  }
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   /** Saves the draft skill. */
   function save() {
@@ -113,48 +72,57 @@ function EditSkillDialog({
       <DialogTitle>Edit skill</DialogTitle>
       <DialogContent>
         <TextField
-          disabled={!isNewSkill}
+          disabled={!isNewSkill || disabled}
           fullWidth
           label="Skill name"
           margin="normal"
           onChange={(event) => setName(event.target.value)}
           value={name}
         />
-        <List aria-label="Assessment URLs" dense>
-          {assessmentUrls.map((assessmentUrl) => (
-            <ListItem key={assessmentUrl} sx={{ overflowWrap: "anywhere" }}>
-              <ListItemText primary={assessmentUrl} />
-            </ListItem>
-          ))}
-        </List>
-        <Box sx={{ alignItems: "flex-start", display: "flex", gap: 1 }}>
-          <TextField
-            error={Boolean(urlError)}
-            fullWidth
-            helperText={urlError}
-            label="Assessment URL"
-            onChange={(event) => {
-              setUrl(event.target.value);
-              setUrlError("");
-            }}
-            type="url"
-            value={url}
-          />
-          <Button onClick={addUrl} sx={{ minHeight: 56 }} variant="outlined">
-            Add
-          </Button>
-        </Box>
+        <SkillAssessmentUrls
+          assessmentUrls={assessmentUrls}
+          onChange={setAssessmentUrls}
+        />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
         <Button
-          disabled={!name.trim() || Boolean(url.trim())}
+          color="error"
+          disabled={disabled}
+          onClick={() => setConfirmDelete(true)}
+        >
+          Delete skill
+        </Button>
+        <Button disabled={disabled} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          disabled={disabled || !name.trim()}
           onClick={save}
           variant="contained"
         >
           Save
         </Button>
       </DialogActions>
+      <Dialog
+        aria-labelledby="delete-skill-title"
+        onClose={() => setConfirmDelete(false)}
+        open={confirmDelete}
+      >
+        <DialogTitle id="delete-skill-title">Delete skill?</DialogTitle>
+        <DialogContent>
+          Delete &quot;{node.name}&quot; and its relationships?
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+          <Button
+            color="error"
+            onClick={onDelete}
+            variant="contained"
+          >
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }

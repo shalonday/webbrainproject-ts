@@ -114,6 +114,112 @@ beforeEach(() => {
 });
 
 describe("Edit skill interactions", () => {
+  it("adds prerequisite and objective skills with assessment URLs", async () => {
+    const user = userEvent.setup();
+    let submittedTree: Tree | undefined;
+    server.use(
+      http.post(`${BASE_URL}/ingest/submit`, async ({ request }) => {
+        const body = (await request.json()) as { tree: Tree };
+        submittedTree = body.tree;
+        return HttpResponse.json({ outcome: "sent_for_review" });
+      }),
+    );
+    renderEdit();
+
+    await user.click(
+      screen.getByRole("button", { name: "Add prerequisite skill" }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Skill name" }),
+      "Existing skill",
+    );
+    await user.click(screen.getByRole("button", { name: "Add skill" }));
+    expect(
+      screen.getByText("A skill with this name is already in the graph."),
+    ).toBeInTheDocument();
+
+    const prerequisiteName = screen.getByRole("textbox", {
+      name: "Skill name",
+    });
+    await user.clear(prerequisiteName);
+    await user.type(prerequisiteName, "New prerequisite");
+    await user.type(
+      screen.getByRole("textbox", { name: "Assessment URL" }),
+      "https://example.com/prerequisite-assessment",
+    );
+    await user.click(screen.getByRole("button", { name: /^Add$/ }));
+    await user.click(screen.getByRole("button", { name: "Add skill" }));
+
+    await user.click(
+      screen.getByRole("button", { name: "Add objective skill" }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Skill name" }),
+      "New objective",
+    );
+    await user.click(screen.getByRole("button", { name: "Add skill" }));
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(
+      await screen.findByText("Submission sent for administrator review."),
+    ).toBeInTheDocument();
+    const urlId = submittedTree?.nodes.find((node) => node.type === "url")?.uuid;
+    const prerequisite = submittedTree?.nodes.find(
+      (node) => node.name === "New prerequisite",
+    );
+    const objective = submittedTree?.nodes.find(
+      (node) => node.name === "New objective",
+    );
+    expect(prerequisite?.assessmentUrls).toEqual([
+      "https://example.com/prerequisite-assessment",
+    ]);
+    expect(submittedTree?.links).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: prerequisite?.uuid,
+          target: urlId,
+        }),
+        expect.objectContaining({
+          source: urlId,
+          target: objective?.uuid,
+        }),
+      ]),
+    );
+  });
+
+  it("deletes a skill and its connected links after confirmation", async () => {
+    const user = userEvent.setup();
+    let submittedTree: Tree | undefined;
+    server.use(
+      http.post(`${BASE_URL}/ingest/submit`, async ({ request }) => {
+        const body = (await request.json()) as { tree: Tree };
+        submittedTree = body.tree;
+        return HttpResponse.json({ outcome: "sent_for_review" });
+      }),
+    );
+    renderEdit();
+
+    clickNode("existing-skill");
+    await user.click(screen.getByRole("button", { name: "Delete skill" }));
+    expect(screen.getByText(/Delete "Existing skill"/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Delete$/ }));
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(
+      await screen.findByText("Submission sent for administrator review."),
+    ).toBeInTheDocument();
+    expect(
+      submittedTree?.nodes.some((node) => node.uuid === "existing-skill"),
+    ).toBe(false);
+    expect(
+      submittedTree?.links.some(
+        (link) =>
+          link.source === "existing-skill" || link.target === "existing-skill",
+      ),
+    ).toBe(false);
+    expect(submittedTree?.links).toHaveLength(1);
+  });
+
   it("renames new skills without changing their graph IDs and retains added URLs", async () => {
     const user = userEvent.setup();
     renderEdit();
