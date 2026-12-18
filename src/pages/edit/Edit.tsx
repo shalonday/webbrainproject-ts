@@ -109,24 +109,30 @@ function EditContent({
 }) {
   const { session } = useSupabaseSession();
   const addedBy = session?.user.email;
+  const accessToken = session?.access_token;
   const [tree, setTree] = useState(() =>
     createAnalyzeResponseTree(analyzeResponse),
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [submissionOutcome, setSubmissionOutcome] =
+    useState<"executed" | "sent_for_review" | null>(null);
   const selectedNode = tree.nodes.find((node) => node.uuid === selectedNodeId);
   const isNewSkill = selectedNode?.uuid.startsWith("candidate-skill:") ?? false;
 
   /** Sends the reviewed graph to the administrator. */
   async function handleSubmit() {
-    if (!addedBy || isSubmitting || submitted) return;
+    if (!addedBy || !accessToken || isSubmitting || submissionOutcome) return;
     setIsSubmitting(true);
     setSubmitError("");
     try {
-      await createPerkAPIClient().submitIngestion(tree, addedBy);
-      setSubmitted(true);
+      const outcome = await createPerkAPIClient().submitIngestion(
+        tree,
+        addedBy,
+        accessToken,
+      );
+      setSubmissionOutcome(outcome);
     } catch (error) {
       setSubmitError(
         (axios.isAxiosError<{ error?: string }>(error) &&
@@ -188,7 +194,8 @@ function EditContent({
         <Box sx={{ minWidth: 0 }}>
           <EditSigmaGraph
             onSkillClick={(nodeId) => {
-              if (!isSubmitting && !submitted) setSelectedNodeId(nodeId);
+              if (!isSubmitting && !submissionOutcome)
+                setSelectedNodeId(nodeId);
             }}
             tree={tree}
           />
@@ -232,8 +239,12 @@ function EditContent({
         />
       )}
       {submitError && <Alert severity="error">{submitError}</Alert>}
-      {submitted && (
-        <Alert severity="success">Submission sent for administrator review.</Alert>
+      {submissionOutcome && (
+        <Alert severity="success">
+          {submissionOutcome === "executed"
+            ? "Submission executed successfully."
+            : "Submission sent for administrator review."}
+        </Alert>
       )}
       <Box
         component="footer"
@@ -249,16 +260,20 @@ function EditContent({
         <Button variant="outlined">Cancel</Button>
         <Tooltip
           title={
-            addedBy
+            addedBy && accessToken
               ? ""
               : session
-                ? "The signed-in user has no email address."
+                ? addedBy
+                  ? "Your sign-in session is unavailable. Sign in again to submit."
+                  : "The signed-in user has no email address."
                 : "No user is currently signed in. Sign in to submit."
           }
         >
           <span>
             <Button
-              disabled={!addedBy || isSubmitting || submitted}
+              disabled={
+                !addedBy || !accessToken || isSubmitting || !!submissionOutcome
+              }
               onClick={handleSubmit}
               variant="contained"
             >

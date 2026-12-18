@@ -158,13 +158,15 @@ describe("Edit skill interactions", () => {
     it("sends the edited graph and prevents repeat submissions after success", async () => {
       const user = userEvent.setup();
       let submittedBody: { tree: Tree; addedBy: string } | undefined;
+      let authorizationHeader: string | null = null;
       server.use(
         http.post(`${BASE_URL}/ingest/submit`, async ({ request }) => {
+          authorizationHeader = request.headers.get("authorization");
           submittedBody = (await request.json()) as {
             tree: Tree;
             addedBy: string;
           };
-          return HttpResponse.json({ message: "sent" });
+          return HttpResponse.json({ outcome: "sent_for_review" });
         }),
       );
       renderEdit();
@@ -175,7 +177,10 @@ describe("Edit skill interactions", () => {
       await user.click(screen.getByRole("button", { name: "Save" }));
       await user.click(screen.getByRole("button", { name: "Submit" }));
 
-      expect(await screen.findByText("Submission sent for administrator review.")).toBeInTheDocument();
+      expect(
+        await screen.findByText("Submission sent for administrator review."),
+      ).toBeInTheDocument();
+      expect(authorizationHeader).toBe("Bearer access-token");
       expect(submittedBody?.addedBy).toBe("learner@example.com");
       expect(submittedBody?.tree.nodes).toEqual(
         expect.arrayContaining([
@@ -185,6 +190,21 @@ describe("Edit skill interactions", () => {
       );
       expect(submittedBody?.tree.links).toHaveLength(2);
       expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    });
+
+    it("shows successful execution when the API reports an executed outcome", async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.post(`${BASE_URL}/ingest/submit`, () =>
+          HttpResponse.json({ outcome: "executed" }),
+        ),
+      );
+      renderEdit();
+      await user.click(screen.getByRole("button", { name: "Submit" }));
+
+      expect(
+        await screen.findByText("Submission executed successfully."),
+      ).toBeInTheDocument();
     });
 
     it("shows delivery errors and permits retry", async () => {

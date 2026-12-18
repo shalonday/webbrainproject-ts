@@ -6,6 +6,7 @@ import type {
   AnalyzeResponse,
   ChatRequest,
   ChatResponse,
+  IngestionSubmissionOutcome,
   SearchResult,
   Tree,
 } from "../types/types";
@@ -81,9 +82,25 @@ export class PerkAPIClient {
    *
    * @param tree - Reviewed URL, skills and relationships.
    * @param addedBy - Email of the submitting user.
+   * @param accessToken - Supabase access token for authenticating the request.
+   * @returns Whether the graph was executed or sent for review.
    */
-  async submitIngestion(tree: Tree, addedBy: string): Promise<void> {
-    await this.client.post("/ingest/submit", { tree, addedBy });
+  async submitIngestion(
+    tree: Tree,
+    addedBy: string,
+    accessToken: string,
+  ): Promise<IngestionSubmissionOutcome> {
+    const response = await this.client.post<{ outcome: unknown }>(
+      "/ingest/submit",
+      { tree, addedBy },
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    const { outcome } = response.data;
+    if (outcome !== "executed" && outcome !== "sent_for_review") {
+      throw new Error("Perk API returned an invalid ingestion outcome.");
+    }
+
+    return outcome;
   }
 }
 
